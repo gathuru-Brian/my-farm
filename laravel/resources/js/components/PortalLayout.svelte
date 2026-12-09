@@ -1,7 +1,61 @@
 <script>
   import { Link, router } from "@inertiajs/svelte";
+  import { onDestroy, onMount } from "svelte";
 
-  let { title, user = null, children } = $props();
+  let { title, user = null, children, notifications = [], onNavigate = () => {} } = $props();
+  let darkTheme = $state(false);
+  let showNotifications = $state(false);
+  let notificationRoot = $state(null);
+  let notificationTrigger = $state(null);
+
+  $effect(() => {
+    if (!user || typeof window === "undefined") return;
+    darkTheme = window.localStorage.getItem(`modern-farms-theme-${user.id}`) === "dark";
+  });
+
+  $effect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.dashboardTheme = darkTheme ? "dark" : "light";
+  });
+
+  function toggleTheme() {
+    darkTheme = !darkTheme;
+    if (user && typeof window !== "undefined") {
+      window.localStorage.setItem(`modern-farms-theme-${user.id}`, darkTheme ? "dark" : "light");
+    }
+  }
+
+  function openNotification(notification) {
+    showNotifications = false;
+    onNavigate(notification.view);
+  }
+
+  function handleDocumentPointerDown(event) {
+    if (showNotifications && !notificationRoot?.contains(event.target)) {
+      showNotifications = false;
+    }
+  }
+
+  function handleDocumentKeydown(event) {
+    if (event.key === "Escape" && showNotifications) {
+      showNotifications = false;
+      notificationTrigger?.focus();
+    }
+  }
+
+  onMount(() => {
+    document.addEventListener("pointerdown", handleDocumentPointerDown);
+    document.addEventListener("keydown", handleDocumentKeydown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleDocumentPointerDown);
+      document.removeEventListener("keydown", handleDocumentKeydown);
+    };
+  });
+
+  onDestroy(() => {
+    if (typeof document !== "undefined") delete document.documentElement.dataset.dashboardTheme;
+  });
 </script>
 
 <svelte:head>
@@ -10,19 +64,46 @@
 
 <div class="portal-layout flex min-h-screen flex-col bg-[#f6f8f3] text-[#173026]">
   <header class="site-header border-b">
-    <div class="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-5 py-4 lg:px-8">
+    <div class="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4 lg:px-8">
       <Link href="/" class="group inline-flex items-center font-bold tracking-tight text-[#174b32]" aria-label="Modern Farms home">
-        <img src="/images/modern-farms-logo.svg" alt="Modern Farms" class="h-10 w-auto transition-transform group-hover:rotate-[-2deg]" />
+        <img src="/images/modern-farms-logo.svg" alt="Modern Farms" class="h-8 w-auto transition-transform group-hover:rotate-[-2deg] sm:h-10" />
       </Link>
-      <nav class="flex items-center gap-2 text-sm sm:gap-3" aria-label="Main navigation">
+      <nav class="flex shrink-0 items-center gap-1 text-sm sm:gap-3" aria-label="Main navigation">
         {#if user}
-          <span class="hidden font-medium text-slate-600 sm:inline">{user.full_name}, {user.role === "administrator" ? "Admin" : user.role.charAt(0).toUpperCase() + user.role.slice(1)}</span>
+          <div class="relative" bind:this={notificationRoot}>
+              <button bind:this={notificationTrigger} type="button" class="relative grid size-10 place-items-center rounded-xl border border-[#dce7df] bg-white text-lg text-[#294a36] hover:bg-[#f6f9f3]" aria-label={notifications.length ? `Notifications, ${notifications.length} items` : "Notifications, no items"} aria-haspopup="true" aria-controls="dashboard-notifications" aria-expanded={showNotifications} onclick={() => (showNotifications = !showNotifications)}>
+                <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 21h4" />
+                </svg>
+                {#if notifications.length}
+                  <span class="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-[#a84c2d] px-1 text-[10px] font-bold text-white">{notifications.length}</span>
+                {/if}
+              </button>
+              {#if showNotifications}
+                <div id="dashboard-notifications" class="absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-[#dce7df] bg-white text-[#173026] shadow-xl" role="region" aria-label="Notifications">
+                  <div class="border-b border-[#e5ece5] px-4 py-3"><h2 class="font-bold">Notifications</h2><p class="text-xs text-slate-500">Items that may need your attention</p></div>
+                  {#if notifications.length}
+                    <ul class="max-h-80 overflow-y-auto p-2">
+                      {#each notifications as notification (notification.id)}
+                        <li><button type="button" class="w-full rounded-xl px-3 py-3 text-left hover:bg-[#f4f8f5]" onclick={() => openNotification(notification)}><span class="block text-sm font-bold">{notification.title}</span><span class="mt-1 block text-xs leading-5 text-slate-600">{notification.detail}</span></button></li>
+                      {/each}
+                    </ul>
+                  {:else}
+                    <p class="px-4 py-6 text-center text-sm text-slate-500">You’re all caught up.</p>
+                  {/if}
+                </div>
+              {/if}
+          </div>
+          <button type="button" class="rounded-xl border border-[#dce7df] bg-white px-2.5 py-2.5 font-semibold text-[#294a36] hover:bg-[#f6f9f3] sm:px-3" aria-label={darkTheme ? "Switch to light mode" : "Switch to dark mode"} onclick={toggleTheme}><span class="sm:hidden" aria-hidden="true">{darkTheme ? "☀" : "☾"}</span><span class="hidden sm:inline">{darkTheme ? "☀ Light" : "☾ Dark"}</span></button>
+          <span class="hidden font-medium text-slate-600 xl:inline">{user.full_name}, {user.role === "administrator" ? "Admin" : user.role.charAt(0).toUpperCase() + user.role.slice(1)}</span>
           <button
             type="button"
-            class="rounded-xl border border-[#dce7df] bg-white px-4 py-2.5 font-semibold text-[#294a36] hover:border-[#b7cfb9] hover:bg-[#f6f9f3]"
+            class="rounded-xl border border-[#dce7df] bg-white px-2.5 py-2.5 font-semibold text-[#294a36] hover:border-[#b7cfb9] hover:bg-[#f6f9f3] sm:px-4"
+            aria-label="Sign out"
             onclick={() => router.post("/logout")}
           >
-            Sign out
+            <span class="sm:hidden" aria-hidden="true">↪</span><span class="hidden sm:inline">Sign out</span>
           </button>
         {:else}
           <Link href="/login" class="rounded-xl px-3 py-2.5 font-semibold text-[#345441] hover:bg-[#f2f6ef]">Log in</Link>

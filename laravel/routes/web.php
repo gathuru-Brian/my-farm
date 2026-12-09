@@ -5,8 +5,11 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\CustomerDashboardController;
+use App\Http\Controllers\DashboardExportController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProducerDashboardController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Middleware\RecordLandingPageVisit;
 use App\Models\Farm;
 use App\Models\Product;
 use App\Models\User;
@@ -58,7 +61,7 @@ Route::get('/', function () {
         ],
         'featured' => $featured,
     ]);
-})->name('home');
+})->middleware(RecordLandingPageVisit::class)->name('home');
 
 Route::get('/about', fn () => Inertia::render('About'))
     ->name('about');
@@ -70,6 +73,14 @@ Route::get('/farm-tour', fn () => Inertia::render('FarmTour'))
     ->name('farm-tour');
 Route::get('/blog', fn () => Inertia::render('Blog'))
     ->name('blog');
+Route::get('/buyer-guide', fn () => Inertia::render('BuyerGuide'))
+    ->name('buyer-guide');
+Route::get('/producer-guide', fn () => Inertia::render('ProducerGuide'))
+    ->name('producer-guide');
+Route::get('/marketplace-standards', fn () => Inertia::render('MarketplaceStandards'))
+    ->name('marketplace-standards');
+Route::get('/policies', fn () => Inertia::render('Policies'))
+    ->name('policies');
 Route::get('/products/{product}', function (Product $product) {
     abort_unless(
         $product->status === 'available'
@@ -194,8 +205,30 @@ Route::post('/dashboard/payments/{payment}/mpesa/retry', [CustomerDashboardContr
 Route::post('/dashboard/orders/{order}/cancel', [CustomerDashboardController::class, 'cancelOrder'])
     ->middleware(['auth', 'account.usable'])
     ->name('dashboard.orders.cancel');
+Route::post('/dashboard/orders/{order}/payment-reference', [CustomerDashboardController::class, 'submitPaymentReference'])
+    ->middleware(['auth', 'account.usable'])
+    ->name('dashboard.orders.payment-reference');
+Route::post('/dashboard/orders/{order}/delivery-quote/accept', [CustomerDashboardController::class, 'acceptDeliveryQuote'])
+    ->middleware(['auth', 'account.usable'])
+    ->name('dashboard.orders.delivery-quote.accept');
+Route::post('/dashboard/orders/{order}/review', [CustomerDashboardController::class, 'reviewService'])
+    ->middleware(['auth', 'account.usable', 'throttle:10,1'])
+    ->name('dashboard.orders.review');
+Route::post('/dashboard/producers/{producer}/inquiries', [CustomerDashboardController::class, 'emailProducerInquiry'])
+    ->middleware(['auth', 'account.usable', 'throttle:5,1'])
+    ->name('dashboard.producers.inquiries');
+Route::get('/dashboard/orders/{order}/receipt', [DashboardExportController::class, 'receipt'])
+    ->middleware(['auth', 'account.usable'])
+    ->name('dashboard.orders.receipt');
+Route::get('/dashboard/reports/{format}', [DashboardExportController::class, 'report'])
+    ->whereIn('format', ['pdf', 'xlsx'])
+    ->middleware(['auth', 'account.usable'])
+    ->name('dashboard.reports');
 
 Route::middleware(['auth', 'account.usable'])->prefix('dashboard')->name('dashboard.')->group(function () {
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/favorites/{product}', [CustomerDashboardController::class, 'addFavorite'])->name('favorites.store');
+    Route::delete('/favorites/{product}', [CustomerDashboardController::class, 'removeFavorite'])->name('favorites.destroy');
     Route::post('/admin/producers', [AdminDashboardController::class, 'inviteProducer'])->name('admin.producers.store');
     Route::post('/admin/producers/{producer}/invitation', [AdminDashboardController::class, 'resendProducerInvitation'])->name('admin.producers.invitation');
     Route::put('/admin/producers/{producer}/status', [AdminDashboardController::class, 'updateProducerStatus'])->name('admin.producers.status');
@@ -209,6 +242,7 @@ Route::middleware(['auth', 'account.usable'])->prefix('dashboard')->name('dashbo
     Route::put('/products/{product}', [ProducerDashboardController::class, 'updateProduct'])->name('products.update');
     Route::delete('/products/{product}', [ProducerDashboardController::class, 'destroyProduct'])->name('products.destroy');
     Route::post('/orders/{order}/status', [ProducerDashboardController::class, 'updateOrderStatus'])->name('orders.status');
+    Route::post('/orders/{order}/payment-confirmation', [ProducerDashboardController::class, 'confirmPayment'])->name('orders.payment-confirmation');
     Route::post('/messages/conversations', [ConversationController::class, 'store'])->name('messages.conversations.store');
     Route::post('/messages/conversations/{conversation}/read', [ConversationController::class, 'markRead'])->name('messages.conversations.read');
     Route::post('/messages/conversations/{conversation}', [ConversationController::class, 'send'])->name('messages.conversations.send');

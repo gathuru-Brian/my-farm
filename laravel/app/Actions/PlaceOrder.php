@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 class PlaceOrder
 {
     /**
-     * @param  array{items: array<int, array{product_id: int, quantity: int|float|string}>, delivery_address: string}  $data
+     * @param  array{items: array<int, array{product_id: int, quantity: int|float|string}>, delivery_address: string, payment_method?: string, delivery_mode?: string}  $data
      * @return array<int, Order>
      */
     public function handle(User $customer, array $data): array
@@ -37,6 +37,20 @@ class PlaceOrder
                     ]);
                 }
 
+                if (($data['payment_method'] ?? 'pay_on_delivery') === 'mpesa_direct') {
+                    $producer = $product->farm->producer;
+                    $missingMpesaDetails = ! $producer?->mpesa_account_type
+                        || ! $producer?->mpesa_business_number
+                        || ! $producer?->mpesa_account_name
+                        || ($producer?->mpesa_account_type === 'paybill' && ! $producer?->mpesa_account_number);
+
+                    if ($missingMpesaDetails) {
+                        throw ValidationException::withMessages([
+                            'payment_method' => "{$product->farm->farm_name} has not set up its M-Pesa payment details. Choose pay on delivery or contact the producer.",
+                        ]);
+                    }
+                }
+
                 if ($quantity > $remaining) {
                     throw ValidationException::withMessages([
                         'items' => "Insufficient stock for {$product->name}. Available: {$remaining} {$product->unit}.",
@@ -57,8 +71,14 @@ class PlaceOrder
                     'total_amount' => $farmItems->sum('subtotal'),
                     'delivery_address' => trim($data['delivery_address']),
                     'status' => 'pending',
-                    'payment_status' => 'pending',
+                    'payment_status' => ($data['payment_method'] ?? 'pay_on_delivery') === 'mpesa_direct'
+                        ? 'awaiting_producer_confirmation'
+                        : 'pay_on_delivery',
                     'payment_method' => $data['payment_method'] ?? 'pay_on_delivery',
+                    'delivery_mode' => $data['delivery_mode'] ?? 'standard',
+                    'delivery_fee' => 0,
+                    'delivery_fee_quoted_at' => ($data['delivery_mode'] ?? 'standard') === 'pickup' ? now() : null,
+                    'delivery_fee_accepted_at' => ($data['delivery_mode'] ?? 'standard') === 'pickup' ? now() : null,
                 ]);
 
                 foreach ($farmItems as $line) {

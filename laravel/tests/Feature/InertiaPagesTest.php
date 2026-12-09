@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -87,6 +88,9 @@ class InertiaPagesTest extends TestCase
                 ->where('stats.pending_payments_total', 40)
                 ->where('salesByDay.0.revenue', 100)
                 ->where('salesByDay.0.orders', 3)
+                ->where('analyticsByDay.89.revenue', 100)
+                ->where('analyticsByDay.89.orders', 3)
+                ->where('analyticsByDay.89.visits', 0)
                 ->where('topFarmsThisWeek.0.name', 'Green Valley Farm')
                 ->where('topFarmsThisWeek.0.sales', 60)
             );
@@ -517,6 +521,17 @@ class InertiaPagesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('LandingPage')
             );
+
+        $this->get('/')
+            ->assertOk();
+
+        $this->get('/about')
+            ->assertOk();
+
+        $this->assertDatabaseHas('landing_page_daily_visits', [
+            'visit_date' => now()->toDateString(),
+            'visits' => 2,
+        ]);
     }
 
     public function test_public_information_pages_are_inertia_pages(): void
@@ -527,6 +542,10 @@ class InertiaPagesTest extends TestCase
             '/gallery' => 'Gallery',
             '/farm-tour' => 'FarmTour',
             '/blog' => 'Blog',
+            '/buyer-guide' => 'BuyerGuide',
+            '/producer-guide' => 'ProducerGuide',
+            '/marketplace-standards' => 'MarketplaceStandards',
+            '/policies' => 'Policies',
         ] as $uri => $component) {
             $this->get($uri)
                 ->assertOk()
@@ -584,6 +603,31 @@ class InertiaPagesTest extends TestCase
             'email' => $user->email,
             'password' => 'a-new-secure-password',
         ])->assertRedirect('/dashboard');
+    }
+
+    public function test_password_reset_mail_failure_is_reported_without_server_error(): void
+    {
+        Password::shouldReceive('sendResetLink')
+            ->once()
+            ->andThrow(new TransportException('SMTP unavailable'));
+
+        $this->post('/forgot-password', ['email' => 'reset@example.test'])
+            ->assertRedirect()
+            ->assertSessionHasErrors([
+                'email' => 'The reset email could not be sent right now. Please try again later or contact support.',
+            ]);
+    }
+
+    public function test_password_reset_link_can_be_sent_through_the_local_log_mailer(): void
+    {
+        Config::set('mail.default', 'log');
+        $user = User::factory()->create(['email' => 'local-reset@example.test']);
+
+        $this->post('/forgot-password', ['email' => $user->email])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
     }
 
     public function test_legacy_werkzeug_hash_requires_password_reset_without_hashing_error(): void

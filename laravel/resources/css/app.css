@@ -283,6 +283,94 @@ textarea:focus {
     min-height: 2.75rem;
 }
 
+html[data-dashboard-theme='dark'] body,
+html[data-dashboard-theme='dark'] .portal-layout {
+    color-scheme: dark;
+    background: #101914 !important;
+    color: #e4eee6 !important;
+}
+
+html[data-dashboard-theme='dark'] .site-header,
+html[data-dashboard-theme='dark'] .portal-footer {
+    border-color: #304237 !important;
+    background: #17231c !important;
+    color: #e4eee6 !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell {
+    color: #e4eee6;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell h1,
+html[data-dashboard-theme='dark'] .dashboard-shell h2,
+html[data-dashboard-theme='dark'] .dashboard-shell h3,
+html[data-dashboard-theme='dark'] .dashboard-shell h4 {
+    color: #e7f0e9 !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell article,
+html[data-dashboard-theme='dark'] .dashboard-shell nav.dashboard-tabs,
+html[data-dashboard-theme='dark'] .dashboard-shell [class~='bg-white'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class~='bg-slate-50'] {
+    border-color: #34483a !important;
+    background-color: #1b2921 !important;
+    color: #e4eee6 !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell .dashboard-tabs button:not([aria-pressed='true']) {
+    color: #c4d2c7 !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f4f8f5]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f8faf7]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#fbfcfa]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#fbfcf8]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f1f5ef]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f6f9f3]'] {
+    background-color: #223229 !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-slate-500'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-slate-600'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-[#34483c]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-[#263b30]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-[#1b3527]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-[#173f2a]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='text-[#173f32]'] {
+    color: #b7c8bb !important;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell input:not([type='checkbox'], [type='radio']),
+html[data-dashboard-theme='dark'] .dashboard-shell select,
+html[data-dashboard-theme='dark'] .dashboard-shell textarea {
+    border-color: #405447 !important;
+    background-color: #142019 !important;
+    color: #e4eee6 !important;
+    color-scheme: dark;
+}
+
+html[data-dashboard-theme='dark'] .dashboard-shell thead,
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f4f8f5]'],
+html[data-dashboard-theme='dark'] .dashboard-shell [class*='bg-[#f8faf7]'] {
+    background-color: #223229 !important;
+}
+
+html[data-dashboard-theme='dark'] .site-header [class~='bg-white'] {
+    border-color: #405447 !important;
+    background-color: #1b2921 !important;
+    color: #e4eee6 !important;
+}
+
+html[data-dashboard-theme='dark'] .site-header [class*='text-slate-500'],
+html[data-dashboard-theme='dark'] .site-header [class*='text-slate-600'] {
+    color: #b7c8bb !important;
+}
+
+html[data-dashboard-theme='dark'] .site-header [class*='hover:bg-[#f4f8f5]']:hover,
+html[data-dashboard-theme='dark'] .site-header [class*='hover:bg-[#f6f9f3]']:hover {
+    background-color: #293a30 !important;
+}
+
 @keyframes page-arrive {
     from {
         opacity: 0;

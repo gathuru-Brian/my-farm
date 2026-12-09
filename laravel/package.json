@@ -8,6 +8,7 @@
     },
     "dependencies": {
         "@inertiajs/svelte": "^3.9.1",
+        "chart.js": "^4.6.2",
         "svelte": "^5.46.4"
     },
     "devDependencies": {

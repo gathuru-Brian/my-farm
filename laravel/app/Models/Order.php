@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -17,6 +18,12 @@ class Order extends Model
         'payment_status',
         'payment_method',
         'delivery_fee',
+        'delivery_mode',
+        'delivery_fee_quoted_at',
+        'delivery_fee_accepted_at',
+        'manual_payment_reference',
+        'manual_payment_submitted_at',
+        'manual_payment_confirmed_at',
         'courier_name',
         'tracking_number',
         'estimated_delivery_at',
@@ -27,6 +34,10 @@ class Order extends Model
         return [
             'total_amount' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
+            'delivery_fee_quoted_at' => 'datetime',
+            'delivery_fee_accepted_at' => 'datetime',
+            'manual_payment_submitted_at' => 'datetime',
+            'manual_payment_confirmed_at' => 'datetime',
             'estimated_delivery_at' => 'datetime',
         ];
     }
@@ -44,5 +55,10 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function serviceReview(): HasOne
+    {
+        return $this->hasOne(ServiceReview::class);
     }
 }

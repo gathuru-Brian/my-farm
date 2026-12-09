@@ -9,6 +9,7 @@ use App\Models\Farm;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ServiceReview;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,9 +48,28 @@ class ProducerDashboardController extends Controller
                 'products' => [],
                 'orders' => [],
                 'conversations' => [],
+                'reviews' => [],
                 'stats' => ['products' => 0, 'inventory' => 0, 'orders' => 0, 'pending_orders' => 0],
             ]);
         }
+
+        $reviewsQuery = ServiceReview::query()->where('producer_id', $producer->id);
+        $reviewCount = (clone $reviewsQuery)->count();
+        $averageRating = (float) ((clone $reviewsQuery)->avg('rating') ?? 0);
+        $reviews = $reviewsQuery
+            ->with('customer:id,full_name')
+            ->latest()
+            ->limit(100)
+            ->get()
+            ->map(fn (ServiceReview $review): array => [
+                'id' => $review->id,
+                'order_id' => $review->order_id,
+                'customer_name' => $review->customer?->full_name ?? 'Customer',
+                'rating' => $review->rating,
+                'comment' => $review->comment,
+                'created_at' => $review->created_at?->toIso8601String(),
+            ])
+            ->values();
 
         $products = Product::query()
             ->with('farm')
@@ -111,6 +131,19 @@ class ProducerDashboardController extends Controller
         $revenueFromItems = fn (Order $order): float => (float) $order->items
             ->filter(fn ($item): bool => $item->product?->farm?->producer_id === $producer->id)
             ->sum(fn ($item): float => (float) $item->subtotal);
+        $ordersByDate = $customerOrders->groupBy(fn (Order $order): string => $order->created_at?->toDateString() ?? '');
+        $analyticsByDay = collect(range(89, 0))
+            ->map(function (int $daysAgo) use ($ordersByDate, $revenueFromItems): array {
+                $date = now()->subDays($daysAgo)->toDateString();
+                $dailyOrders = $ordersByDate->get($date, collect());
+
+                return [
+                    'date' => $date,
+                    'orders' => $dailyOrders->count(),
+                    'revenue' => $dailyOrders->sum($revenueFromItems),
+                ];
+            })
+            ->values();
 
         $producerOrders = $visibleOrders->map(function (Order $order) use ($producer): array {
             $items = $order->items->filter(fn ($item): bool => $item->product?->farm?->producer_id === $producer->id);
@@ -118,9 +151,17 @@ class ProducerDashboardController extends Controller
             return [
                 'id' => $order->id,
                 'status' => $order->status,
+                'payment_status' => $order->payment_status,
+                'payment_method' => $order->payment_method,
+                'manual_payment_reference' => $order->manual_payment_reference,
+                'manual_payment_submitted_at' => $order->manual_payment_submitted_at?->toIso8601String(),
+                'manual_payment_confirmed_at' => $order->manual_payment_confirmed_at?->toIso8601String(),
+                'delivery_mode' => $order->delivery_mode,
                 'total_amount' => (float) $items->sum(fn ($item): float => (float) $item->subtotal),
                 'delivery_address' => $order->delivery_address,
                 'delivery_fee' => (float) $order->delivery_fee,
+                'delivery_fee_quoted_at' => $order->delivery_fee_quoted_at?->toIso8601String(),
+                'delivery_fee_accepted_at' => $order->delivery_fee_accepted_at?->toIso8601String(),
                 'courier_name' => $order->courier_name,
                 'tracking_number' => $order->tracking_number,
                 'estimated_delivery_at' => $order->estimated_delivery_at?->format('Y-m-d\TH:i'),
@@ -141,6 +182,8 @@ class ProducerDashboardController extends Controller
             'orders' => $producerOrders,
             'customers' => $customers,
             'conversations' => $conversationInbox->handle($producer),
+            'reviews' => $reviews,
+            'analyticsByDay' => $analyticsByDay,
             'stats' => [
                 'products' => $products->count(),
                 'inventory' => $products->sum('quantity_remaining'),
@@ -151,6 +194,8 @@ class ProducerDashboardController extends Controller
                 'active_products' => $activeProducts->count(),
                 'revenue' => $customerOrders->sum($revenueFromItems),
                 'unique_customers' => $customers->count(),
+                'average_rating' => round($averageRating, 1),
+                'review_count' => $reviewCount,
                 'sold_value' => $activeProducts->sum(fn (array $product): float => $product['price'] * $product['quantity_sold']),
                 'month_products' => $products->filter(fn (array $product): bool => isset($product['created_at']) && Carbon::parse($product['created_at'])->isSameMonth(now()))->count(),
                 'month_orders' => $monthlyOrders->count(),
@@ -387,24 +432,110 @@ class ProducerDashboardController extends Controller
             403,
         );
 
-        if (isset($data['status'])) {
-            $changeOrderStatus->handle($producer, $order, $data['status']);
-        }
-
         $deliveryFields = array_intersect_key($data, array_flip([
             'delivery_fee',
             'courier_name',
             'tracking_number',
             'estimated_delivery_at',
         ]));
-        if ($deliveryFields !== []) {
-            $order->update($deliveryFields);
-        }
+        DB::transaction(function () use ($producer, $order, $data, $deliveryFields, $changeOrderStatus): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless(
+                $lockedOrder->items()
+                    ->whereHas('product.farm', fn ($farmsQuery) => $farmsQuery->where('producer_id', $producer->id))
+                    ->exists(),
+                403,
+            );
+
+            if (($data['status'] ?? null) === 'confirmed'
+                && $lockedOrder->delivery_mode !== 'pickup'
+                && (! $lockedOrder->delivery_fee_quoted_at || ! $lockedOrder->delivery_fee_accepted_at)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Quote the delivery fee and wait for the customer to accept it before confirming this order.',
+                ]);
+            }
+
+            if (array_key_exists('delivery_fee', $deliveryFields)) {
+                $newFee = $deliveryFields['delivery_fee'];
+                if ($lockedOrder->delivery_mode === 'pickup' && ($newFee === null || (float) $newFee !== 0.0)) {
+                    throw ValidationException::withMessages([
+                        'delivery_fee' => 'Pickup orders cannot have a delivery fee.',
+                    ]);
+                }
+
+                $feeChanged = ($lockedOrder->delivery_fee_quoted_at === null) !== ($newFee === null)
+                    || ($newFee !== null && (float) $lockedOrder->delivery_fee !== (float) $newFee);
+                if ($feeChanged && ($lockedOrder->manual_payment_reference || $lockedOrder->payment_status === 'paid')) {
+                    throw ValidationException::withMessages([
+                        'delivery_fee' => 'The delivery fee cannot be changed after payment has been submitted or confirmed.',
+                    ]);
+                }
+
+                $deliveryFields['delivery_fee_quoted_at'] = $newFee === null ? null : now();
+                if ($feeChanged) {
+                    $deliveryFields['delivery_fee_accepted_at'] = null;
+                }
+                $deliveryFields['delivery_fee'] = $newFee ?? 0;
+            }
+
+            if ($deliveryFields !== []) {
+                $lockedOrder->update($deliveryFields);
+            }
+
+            if (isset($data['status'])) {
+                $changeOrderStatus->handle($producer, $lockedOrder, $data['status']);
+            }
+        });
 
         return to_route('dashboard')->with(
             'status',
             isset($data['status']) ? 'Order status updated.' : 'Delivery information updated.',
         );
+    }
+
+    public function confirmPayment(Request $request, Order $order): RedirectResponse
+    {
+        $producer = $this->activeProducer($request->user());
+
+        DB::transaction(function () use ($producer, $order): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless(
+                $lockedOrder->items()
+                    ->whereHas('product.farm', fn ($farmsQuery) => $farmsQuery->where('producer_id', $producer->id))
+                    ->exists(),
+                404,
+            );
+            abort_if($lockedOrder->status === 'cancelled', 409);
+
+            if ($lockedOrder->payment_status === 'paid') {
+                throw ValidationException::withMessages([
+                    'payment' => 'This order is already marked as paid.',
+                ]);
+            }
+
+            if ($lockedOrder->payment_method === 'mpesa_direct') {
+                if (! $lockedOrder->manual_payment_reference) {
+                    throw ValidationException::withMessages([
+                        'payment' => 'The customer has not submitted an M-Pesa transaction reference.',
+                    ]);
+                }
+            } elseif ($lockedOrder->payment_method === 'pay_on_delivery') {
+                if ($lockedOrder->status !== 'delivered') {
+                    throw ValidationException::withMessages([
+                        'payment' => 'Confirm pay-on-delivery only after the order has been delivered and payment collected.',
+                    ]);
+                }
+            } else {
+                abort(409, 'This payment method cannot be manually confirmed.');
+            }
+
+            $lockedOrder->update([
+                'payment_status' => 'paid',
+                'manual_payment_confirmed_at' => now(),
+            ]);
+        });
+
+        return back()->with('status', 'Payment marked as received.');
     }
 
     private function activeProducer(User $producer): User

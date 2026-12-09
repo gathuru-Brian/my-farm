@@ -14,8 +14,14 @@ class User extends Authenticatable
 
     protected $fillable = [
         'full_name',
+        'username',
         'email',
         'phone',
+        'profile_photo_path',
+        'mpesa_account_type',
+        'mpesa_business_number',
+        'mpesa_account_number',
+        'mpesa_account_name',
         'password_hash',
         'role',
         'status',

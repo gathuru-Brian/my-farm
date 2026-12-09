@@ -4,8 +4,22 @@ Laravel is the dedicated backend and Svelte with Inertia is the application
 UI. All application workflows belong in this Laravel app.
 The admin dashboard includes producer approvals, marketplace controls, customer
 records, and an order review queue.
+Admin analytics compare daily public landing-page views, placed orders, and
+revenue. Visits count each landing-page request; dashboard and API requests
+are excluded.
 Producers can manage and delete their farms and product listings; listings with
 order history are protected so past purchases remain intact.
+Customers and producers can edit their profile details and profile photo.
+Producers can add their M-Pesa Till or Paybill details; customers can submit
+transaction references for producers to verify manually after accepting the
+delivery quote. Customers can email producers about direct farm orders from
+product details; inquiries are also saved in the Messages inbox if email
+delivery fails. Customers may leave or update a 1–5 star service review with a
+comment after an order is delivered. Reviews are tied to the customer's order,
+and producer ratings are summarized in the marketplace. Customers and producers
+can download role-scoped order receipts and PDF or Excel reports. These documents
+show VAT as uncalculated and are not tax invoices until verified Kenyan tax
+categories and rates are configured.
 
 Products with a producer-uploaded photo show that photo throughout the
 marketplace. Listings without one use a bundled category illustration, labeled
@@ -29,6 +43,7 @@ the Laravel backend:
 composer install
 php artisan key:generate
 php artisan migrate
+php artisan storage:link
 php artisan serve
 ```
 
@@ -37,6 +52,26 @@ in a second terminal during development. The Laravel app serves the Inertia
 landing, login, registration, and role-specific dashboard routes.
 Sanctum-protected JSON endpoints provide authentication, farms, products,
 orders, messaging, and admin operations.
+The public storage link is required for uploaded profile and product photos.
+Local password-reset notifications use Laravel's `log` mailer by default; find
+the reset URL in `storage/logs/laravel.log`. Configure a real mail provider in
+the deployment environment to send reset links to users.
+The same working mail transport is required for customer direct-order inquiry
+emails to producers. Each inquiry is also saved in the customer/producer
+Messages thread, and the customer is told when mail delivery fails.
+
+## Validate changes
+
+Run the backend test suite and production frontend build from this directory:
+
+```powershell
+php artisan test
+npm ci
+npm run build
+```
+
+GitHub Actions runs the Laravel migrations and test suite, then builds the
+frontend on pushes and pull requests.
 
 ## Run with Docker
 
@@ -95,6 +130,7 @@ composer install --no-dev --optimize-autoloader
 npm ci
 npm run build
 php artisan migrate --force
+php artisan storage:link
 php artisan optimize
 ```
 
@@ -115,15 +151,23 @@ notifications. Contact submissions are persisted and available in the admin
 dashboard's Contact inbox even when notification delivery fails; review that
 inbox during operations.
 
-M-Pesa checkout uses Daraja STK Push. Set `MPESA_ENVIRONMENT`,
+Web dashboard M-Pesa orders are paid directly to the producer's configured
+Till or Paybill. The producer must verify the customer's submitted transaction
+reference before marking the order paid. API-created orders continue to use
+pay-on-delivery by default. Existing Daraja STK Push callbacks and retries remain
+available for previously created gateway payments. For that compatibility, set
+`MPESA_ENVIRONMENT`,
 `MPESA_BASE_URL`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`,
 `MPESA_SHORTCODE`, and `MPESA_PASSKEY` in the deployment environment, and set
 `MPESA_CALLBACK_URL` to a publicly reachable HTTPS endpoint ending in
 `/api/mpesa/callback`. Start with Safaricom sandbox credentials and complete a
-real sandbox checkout and callback test before switching to production
-credentials. Never commit provider credentials.
+real sandbox callback test before switching to production credentials. Never
+commit provider credentials.
 
-Producer-entered delivery fees are displayed as a separate quote and are not
-included in the order total or the M-Pesa amount. Confirm collection of that
-fee with the customer outside checkout until a delivery-fee payment flow is
-implemented.
+Producers choose Standard, Express, or Pickup and enter an agreed delivery
+quote on each order. No distance-based rate is inferred. Customers must accept
+the quote before confirming the order or submitting an M-Pesa reference; the
+accepted delivery fee is included in the amount due and receipts. Pickup has no
+delivery fee. A quote cannot be changed after a payment reference is submitted
+or the payment is confirmed. VAT remains uncalculated pending verified Kenyan
+tax categories and rates.

@@ -1,15 +1,27 @@
 <script>
+  import { onMount } from "svelte";
   import { Link } from "@inertiajs/svelte";
   import SiteHeader from "../components/SiteHeader.svelte";
   import SiteFooter from "../components/SiteFooter.svelte";
   import ProductImage from "../components/ProductImage.svelte";
 
   let { auth, stats = {}, featured = [] } = $props();
+  let heroVideo = $state(null);
+  let videoEnabled = $state(false);
+  let videoPlaying = $state(false);
+  let videoError = $state(false);
   let liveStats = $derived([
     { value: stats.farmers ?? 0, label: "Active producers" },
     { value: stats.farms ?? 0, label: "Active farms" },
     { value: stats.products ?? 0, label: "Available products" },
   ]);
+
+  const platformBenefits = [
+    { title: "Know what you're buying", text: "Explore product details and see the farm and producer behind each listing.", icon: "⌕" },
+    { title: "Talk to the people who grow it", text: "Ask producers about availability, quantities, or arranging a direct farm order.", icon: "✉" },
+    { title: "Understand the total before paying", text: "For delivery orders, review the producer's delivery quote and accept it before submitting an M-Pesa reference.", icon: "KSh" },
+    { title: "Follow each order", text: "Check order progress from your dashboard and review the service after delivery.", icon: "✓" }
+  ];
 
   const values = [
     { title: "Know your farmer", text: "See who grew your food and where it came from." },
@@ -42,6 +54,38 @@
     { n: "4", title: "Receive", text: "Get your produce delivered, then leave a recommendation." }
   ];
 
+  const faqs = [
+    { question: "Can I explore the marketplace before creating an account?", answer: "Yes. You can browse public listings and view product and farm details. Create a customer account when you're ready to place and track orders." },
+    { question: "How is a delivery fee decided?", answer: "The producer provides the delivery quote for your order. You can review and accept the quote before submitting an M-Pesa payment reference." },
+    { question: "Can I contact a producer before ordering?", answer: "Yes. Use the product inquiry option to ask about availability, quantity, or arranging a direct order. Your conversation is also available in Messages." },
+    { question: "How can I sell through Modern Farms?", answer: "Create an account as a producer, add your farm details, and list the products and quantities you have available." }
+  ];
+
+  onMount(() => {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const connection = navigator.connection;
+    const isDataConstrained = connection?.saveData
+      || ["slow-2g", "2g", "3g"].includes(connection?.effectiveType);
+
+    videoEnabled = !prefersReducedMotion && !isDataConstrained;
+  });
+
+  async function toggleHeroVideo() {
+    if (!heroVideo) return;
+
+    if (videoPlaying) {
+      heroVideo.pause();
+      return;
+    }
+
+    try {
+      await heroVideo.play();
+    } catch {
+      videoPlaying = false;
+      videoError = true;
+    }
+  }
+
 </script>
 
 <svelte:head>
@@ -53,15 +97,34 @@
   <SiteHeader user={auth?.user} />
 
   <main>
-  <!-- Hero: full-bleed image -->
+  <!-- Hero: video background with an image fallback -->
   <section id="top" class="relative isolate flex min-h-[85svh] items-center overflow-hidden bg-[#102d20] text-white lg:min-h-[90svh]">
     <img
       src="/images/farm-hero.jpg"
-      alt="Sunlight over a thriving green farm"
-      class="absolute inset-0 -z-20 h-full w-full object-cover"
+      alt=""
+      aria-hidden="true"
+      class="absolute inset-0 -z-30 h-full w-full object-cover"
       fetchpriority="high"
     />
-    <!-- Legibility overlays: dark on the left for text, fade at the bottom -->
+    {#if videoEnabled}
+      <video
+        bind:this={heroVideo}
+        src="/videos/landing-farm.mp4"
+        poster="/images/farm-hero.jpg"
+        aria-hidden="true"
+        tabindex="-1"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="metadata"
+        onplay={() => (videoPlaying = true)}
+        onpause={() => (videoPlaying = false)}
+        oncanplay={() => (videoError = false)}
+        onerror={() => { videoPlaying = false; videoError = true; }}
+        class="absolute inset-0 -z-20 h-full w-full object-cover"
+      ></video>
+    {/if}
     <div class="absolute inset-0 -z-10 bg-gradient-to-r from-[#0b2418]/90 via-[#0b2418]/60 to-[#0b2418]/10"></div>
     <div class="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-[#0b2418]/70 to-transparent"></div>
 
@@ -78,13 +141,14 @@
           Discover fresh produce from trusted local farmers, connect directly with producers, and help Kenya's farms thrive.
         </p>
         <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-          <Link href="/register" class="inline-flex items-center justify-center gap-3 rounded-xl bg-[#d8e9b8] px-7 py-4 font-bold text-[#173b29] shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-[#e5f0ce] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          <a href="#marketplace" class="inline-flex items-center justify-center gap-3 rounded-xl bg-[#d8e9b8] px-7 py-4 font-bold text-[#173b29] shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-[#e5f0ce] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
             Explore the marketplace <span class="text-lg" aria-hidden="true">→</span>
-          </Link>
+          </a>
           <Link href="/login" class="inline-flex items-center justify-center rounded-xl border border-white/40 bg-white/10 px-7 py-4 font-semibold text-white backdrop-blur transition hover:border-white/70 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
             Sign in to your account
           </Link>
         </div>
+        <a href="#how-we-work" class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white/80 transition hover:text-white">See how it works <span aria-hidden="true">↓</span></a>
         <ul class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-white/80">
           <li class="inline-flex items-center gap-2"><span class="text-[#c6df9e]">✓</span> Direct connection with producers</li>
           <li class="inline-flex items-center gap-2"><span class="text-[#c6df9e]">✓</span> Fresh, local produce</li>
@@ -93,7 +157,22 @@
       </div>
     </div>
 
-    <!-- Glass caption card, bottom right -->
+    {#if videoEnabled}
+      <button
+        type="button"
+        onclick={toggleHeroVideo}
+        aria-label={videoPlaying ? "Pause background video" : "Play background video"}
+        aria-pressed={videoPlaying}
+        class="absolute bottom-8 left-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/30 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:bottom-12 md:left-8"
+      >
+        <span aria-hidden="true">{videoPlaying ? "Ⅱ" : "▶"}</span>
+        {videoPlaying ? "Pause motion" : "Play farm video"}
+      </button>
+    {/if}
+    {#if videoError}
+      <p class="absolute bottom-20 left-5 max-w-xs rounded-lg bg-black/60 px-3 py-2 text-xs text-white" role="status">The background video could not load. The farm image is still available.</p>
+    {/if}
+
     <div class="absolute bottom-8 right-5 hidden max-w-xs rounded-2xl border border-white/25 bg-white/10 p-5 shadow-2xl backdrop-blur-md md:block lg:bottom-12 lg:right-8">
       <div class="flex items-center gap-3">
         <img src="/images/modern-farms-mark.svg" alt="" class="size-10" aria-hidden="true" />
@@ -105,7 +184,7 @@
 
   <!-- Stats -->
   <section class="border-b border-[#e1e9de] bg-white">
-    <dl class="mx-auto grid max-w-7xl grid-cols-2 gap-y-8 px-5 py-10 md:grid-cols-4 lg:px-8">
+    <dl class="mx-auto grid max-w-7xl grid-cols-2 gap-y-8 px-5 py-10 md:grid-cols-3 lg:px-8">
       {#each liveStats as s}
         <div class="text-center">
           <dt class="text-4xl font-extrabold tracking-tight text-[#173f2a]">{s.value}</dt>
@@ -113,6 +192,25 @@
         </div>
       {/each}
     </dl>
+  </section>
+
+  <section class="border-b border-[#e1e9de] bg-[#fbfcf8]">
+    <div class="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
+      <div class="max-w-2xl">
+        <p class="text-sm font-bold uppercase tracking-[0.18em] text-[#438150]">A marketplace with clarity</p>
+        <h2 class="mt-3 text-3xl font-bold tracking-[-.035em] text-[#173026] sm:text-4xl">A better connection from farm to table</h2>
+        <p class="mt-4 leading-7 text-slate-600">Find the details you need to choose produce, communicate with producers, and stay informed as your order moves forward.</p>
+      </div>
+      <div class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {#each platformBenefits as benefit}
+          <article class="rounded-2xl border border-[#e1e9de] bg-white p-6 shadow-sm">
+            <span class="grid size-11 place-items-center rounded-xl bg-[#eaf1e3] font-bold text-[#28623a]" aria-hidden="true">{benefit.icon}</span>
+            <h3 class="mt-5 text-lg font-bold text-[#173f2a]">{benefit.title}</h3>
+            <p class="mt-2 text-sm leading-6 text-slate-600">{benefit.text}</p>
+          </article>
+        {/each}
+      </div>
+    </div>
   </section>
 
   <!-- About us -->
@@ -235,6 +333,27 @@
           </li>
         {/each}
       </ol>
+    </div>
+  </section>
+
+  <section class="bg-white">
+    <div class="mx-auto max-w-4xl px-5 py-16 sm:py-20 lg:px-8">
+      <div class="text-center">
+        <p class="text-sm font-bold uppercase tracking-[0.18em] text-[#438150]">Questions, answered</p>
+        <h2 class="mt-3 text-3xl font-bold tracking-[-.035em] text-[#173026] sm:text-4xl">Getting started is straightforward</h2>
+      </div>
+      <div class="mt-8 divide-y divide-[#e1e9de] rounded-2xl border border-[#e1e9de] bg-[#fbfcf8] px-5 sm:px-7">
+        {#each faqs as faq}
+          <details class="group py-5">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-bold text-[#173f2a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#438150]">
+              {faq.question}
+              <span class="grid size-7 shrink-0 place-items-center rounded-full bg-[#eaf1e3] text-lg transition group-open:rotate-45" aria-hidden="true">+</span>
+            </summary>
+            <p class="max-w-3xl pt-3 pr-8 leading-7 text-slate-600">{faq.answer}</p>
+          </details>
+        {/each}
+      </div>
+      <p class="mt-6 text-center text-sm text-slate-500">Need more help? <Link href="/contact" class="font-bold text-[#28623a] underline underline-offset-2">Contact our team</Link>.</p>
     </div>
   </section>
 

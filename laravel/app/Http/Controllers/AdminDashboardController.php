@@ -138,6 +138,26 @@ class AdminDashboardController extends Controller
             ])
             ->values();
 
+        $ordersByDate = $salesByDay->keyBy('date');
+        $visitsByDate = DB::table('landing_page_daily_visits')
+            ->where('visit_date', '>=', now()->subDays(89)->toDateString())
+            ->get()
+            ->keyBy('visit_date');
+        $analyticsByDay = collect(range(89, 0))
+            ->map(function (int $daysAgo) use ($ordersByDate, $visitsByDate): array {
+                $date = now()->subDays($daysAgo)->toDateString();
+                $sales = $ordersByDate->get($date);
+                $visits = $visitsByDate->get($date);
+
+                return [
+                    'date' => $date,
+                    'visits' => (int) ($visits->visits ?? 0),
+                    'orders' => (int) ($sales['orders'] ?? 0),
+                    'revenue' => (float) ($sales['revenue'] ?? 0),
+                ];
+            })
+            ->values();
+
         $topFarmsThisWeek = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('products', 'products.id', '=', 'order_items.product_id')
@@ -189,6 +209,7 @@ class AdminDashboardController extends Controller
             'orders' => $orders,
             'contactMessages' => $contactMessages,
             'salesByDay' => $salesByDay,
+            'analyticsByDay' => $analyticsByDay,
             'topFarmsThisWeek' => $topFarmsThisWeek,
         ]);
     }

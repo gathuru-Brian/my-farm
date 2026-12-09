@@ -5,18 +5,23 @@ namespace App\Http\Controllers;
 use App\Actions\ChangeOrderStatus;
 use App\Actions\ConversationInbox;
 use App\Actions\PlaceOrder;
+use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ServiceReview;
 use App\Models\User;
 use App\Services\MpesaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class CustomerDashboardController extends Controller
 {
@@ -47,13 +52,14 @@ class CustomerDashboardController extends Controller
                 'farm_name' => $product->farm?->farm_name,
                 'farm_location' => $product->farm?->location,
                 'farm_county' => $product->farm?->county,
+                'producer_id' => $product->farm?->producer?->id,
                 'producer_name' => $product->farm?->producer?->full_name,
                 'created_at' => $product->created_at?->toIso8601String(),
             ])
             ->values();
 
         $orders = $request->user()->customerOrders()
-            ->with('items.product.farm')
+            ->with(['items.product.farm', 'farm.producer', 'serviceReview'])
             ->latest()
             ->get()
             ->map(fn (Order $order): array => [
@@ -63,10 +69,28 @@ class CustomerDashboardController extends Controller
                 'total_amount' => (float) $order->total_amount,
                 'delivery_address' => $order->delivery_address,
                 'delivery_fee' => (float) $order->delivery_fee,
+                'delivery_fee_quoted_at' => $order->delivery_fee_quoted_at?->toIso8601String(),
+                'delivery_fee_accepted_at' => $order->delivery_fee_accepted_at?->toIso8601String(),
+                'delivery_mode' => $order->delivery_mode,
+                'payment_method' => $order->payment_method,
+                'manual_payment_reference' => $order->manual_payment_reference,
+                'manual_payment_submitted_at' => $order->manual_payment_submitted_at?->toIso8601String(),
+                'manual_payment_confirmed_at' => $order->manual_payment_confirmed_at?->toIso8601String(),
+                'producer_payment' => [
+                    'name' => $order->farm?->producer?->mpesa_account_name,
+                    'type' => $order->farm?->producer?->mpesa_account_type,
+                    'business_number' => $order->farm?->producer?->mpesa_business_number,
+                    'account_number' => $order->farm?->producer?->mpesa_account_number,
+                ],
                 'courier_name' => $order->courier_name,
                 'tracking_number' => $order->tracking_number,
                 'estimated_delivery_at' => $order->estimated_delivery_at?->toIso8601String(),
                 'created_at' => $order->created_at?->toIso8601String(),
+                'service_review' => $order->serviceReview ? [
+                    'rating' => $order->serviceReview->rating,
+                    'comment' => $order->serviceReview->comment,
+                    'updated_at' => $order->serviceReview->updated_at?->toIso8601String(),
+                ] : null,
                 'items' => $order->items->map(fn ($item): array => [
                     'name' => $item->product?->name ?? 'Product unavailable',
                     'farm_name' => $item->product?->farm?->farm_name,
@@ -89,6 +113,28 @@ class CustomerDashboardController extends Controller
             ])
             ->values();
 
+        $producerRatings = ServiceReview::query()
+            ->selectRaw('producer_id, AVG(rating) as average_rating, COUNT(*) as review_count')
+            ->whereIn('producer_id', $producers->pluck('id'))
+            ->groupBy('producer_id')
+            ->get()
+            ->keyBy('producer_id');
+        $products = $products->map(function (array $product) use ($producerRatings): array {
+            $rating = $producerRatings->get($product['producer_id']);
+
+            return [
+                ...$product,
+                'producer_rating' => $rating ? round((float) $rating->average_rating, 1) : null,
+                'producer_review_count' => $rating ? (int) $rating->review_count : 0,
+            ];
+        });
+
+        $favoriteProductIds = DB::table('customer_favorites')
+            ->where('customer_id', $request->user()->id)
+            ->pluck('product_id')
+            ->map(fn ($id): int => (int) $id)
+            ->values();
+
         $payments = Payment::query()
             ->where('customer_id', $request->user()->id)
             ->latest()
@@ -108,6 +154,7 @@ class CustomerDashboardController extends Controller
 
         return Inertia::render('Dashboards/Customer', [
             'products' => $products,
+            'favoriteProductIds' => $favoriteProductIds,
             'orders' => $orders,
             'producers' => $producers,
             'conversations' => $conversationInbox->handle($request->user()),
@@ -115,11 +162,45 @@ class CustomerDashboardController extends Controller
         ]);
     }
 
+    public function addFavorite(Request $request, Product $product): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'customer', 403);
+        abort_unless(
+            $product->status === 'available'
+                && $product->quantity_remaining > 0
+                && $product->farm?->status === 'active'
+                && $product->farm?->producer?->status === 'active',
+            404,
+        );
+
+        DB::table('customer_favorites')->insertOrIgnore([
+            'customer_id' => $request->user()->id,
+            'product_id' => $product->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('status', 'Product saved to your favorites.');
+    }
+
+    public function removeFavorite(Request $request, Product $product): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'customer', 403);
+
+        DB::table('customer_favorites')
+            ->where('customer_id', $request->user()->id)
+            ->where('product_id', $product->id)
+            ->delete();
+
+        return back()->with('status', 'Product removed from your favorites.');
+    }
+
     public function placeOrder(Request $request, PlaceOrder $placeOrder): RedirectResponse
     {
         abort_unless($request->user()->role === 'customer', 403);
         $request->merge([
             'payment_method' => $request->input('payment_method', 'pay_on_delivery'),
+            'delivery_mode' => $request->input('delivery_mode', 'standard'),
         ]);
 
         $data = $request->validate([
@@ -127,48 +208,174 @@ class CustomerDashboardController extends Controller
             'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')],
             'items.*.quantity' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
             'delivery_address' => ['required', 'string', 'max:255'],
-            'payment_method' => ['required', Rule::in(['mpesa', 'pay_on_delivery'])],
-            'mpesa_phone' => ['nullable', 'required_if:payment_method,mpesa', 'string', 'max:30', 'regex:/^(?:(?:\\+?254)|0)?[17]\\d{8}$/'],
+            'payment_method' => ['required', Rule::in(['mpesa_direct', 'pay_on_delivery'])],
+            'delivery_mode' => ['required', Rule::in(['standard', 'express', 'pickup'])],
         ]);
 
         $orders = $placeOrder->handle($request->user(), $data);
 
-        if ($data['payment_method'] === 'mpesa') {
-            $payment = Payment::create([
-                'customer_id' => $request->user()->id,
-                'order_id' => count($orders) === 1 ? $orders[0]->id : null,
-                'order_ids' => collect($orders)->pluck('id')->all(),
-                'provider' => 'mpesa',
-                'amount' => collect($orders)->sum('total_amount'),
-                'phone' => trim($data['mpesa_phone']),
-                'status' => 'pending',
-            ]);
-
-            try {
-                app(MpesaService::class)->initiate($payment);
-            } catch (\Throwable $exception) {
-                $payment->update([
-                    'status' => 'failed',
-                    'result_description' => 'M-Pesa initiation failed.',
-                ]);
-                report($exception);
-
-                return back()->withErrors([
-                    'payment_phone' => 'M-Pesa is temporarily unavailable. You can retry the payment or choose pay on delivery.',
-                ]);
-            }
-
+        if ($data['payment_method'] === 'mpesa_direct') {
             return to_route('dashboard')->with(
                 'status',
-                'Check your phone and enter your M-Pesa PIN to complete the payment.',
+                'Orders placed. Use each producer’s M-Pesa details in My orders, then submit the transaction reference for confirmation.',
             );
         }
 
-        foreach ($orders as $order) {
-            $order->update(['payment_status' => 'pay_on_delivery']);
+        return to_route('dashboard')->with('status', 'Your order has been placed with pay-on-delivery payment.');
+    }
+
+    public function submitPaymentReference(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'customer' && $order->customer_id === $request->user()->id, 404);
+        abort_unless($order->payment_method === 'mpesa_direct' && $order->status !== 'cancelled', 409);
+        $request->merge([
+            'reference' => strtoupper(trim((string) $request->input('reference'))),
+        ]);
+
+        $data = $request->validate([
+            'reference' => [
+                'required',
+                'string',
+                'min:6',
+                'max:30',
+                'regex:/^[A-Za-z0-9]+$/',
+                Rule::unique('orders', 'manual_payment_reference')->ignore($order->id),
+            ],
+        ]);
+
+        DB::transaction(function () use ($order, $data): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless($lockedOrder->payment_method === 'mpesa_direct' && $lockedOrder->status !== 'cancelled', 409);
+            abort_if($lockedOrder->payment_status === 'paid', 409);
+            if (! $lockedOrder->delivery_fee_quoted_at || ! $lockedOrder->delivery_fee_accepted_at) {
+                throw ValidationException::withMessages([
+                    'reference' => 'Accept the producer’s delivery quote before submitting payment.',
+                ]);
+            }
+
+            $lockedOrder->update([
+                'manual_payment_reference' => $data['reference'],
+                'manual_payment_submitted_at' => now(),
+                'payment_status' => 'awaiting_producer_confirmation',
+            ]);
+        });
+
+        return back()->with('status', 'M-Pesa reference submitted. The producer will verify it.');
+    }
+
+    public function acceptDeliveryQuote(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'customer' && $order->customer_id === $request->user()->id, 404);
+
+        DB::transaction(function () use ($order): void {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless($lockedOrder->status !== 'cancelled', 409);
+            abort_unless($lockedOrder->delivery_fee_quoted_at, 409, 'The producer has not quoted a delivery fee yet.');
+            abort_if($lockedOrder->payment_status === 'paid', 409, 'This order has already been paid.');
+
+            $lockedOrder->update(['delivery_fee_accepted_at' => now()]);
+        });
+
+        return back()->with('status', 'Delivery quote accepted. The total due now includes the quoted fee.');
+    }
+
+    public function emailProducerInquiry(Request $request, User $producer): RedirectResponse
+    {
+        $customer = $request->user();
+        abort_unless($customer->role === 'customer' && $customer->status === 'active', 403);
+        abort_unless(
+            $producer->role === 'producer'
+                && $producer->status === 'active'
+                && $producer->farms()->where('status', 'active')->exists(),
+            404,
+        );
+
+        $data = $request->validate([
+            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'message' => ['required', 'string', 'min:10', 'max:2000'],
+        ]);
+        $product = null;
+        if (! empty($data['product_id'])) {
+            $product = Product::query()
+                ->whereKey($data['product_id'])
+                ->whereHas('farm', fn ($farms) => $farms
+                    ->where('producer_id', $producer->id)
+                    ->where('status', 'active'))
+                ->firstOrFail();
         }
 
-        return to_route('dashboard')->with('status', 'Your order has been placed with pay-on-delivery payment.');
+        $body = trim($data['message']);
+        if ($product) {
+            $body = "Direct order inquiry for {$product->name} (quantity: ".($data['quantity'] ?? 1)."):\n\n".$body;
+        } else {
+            $body = "Direct farm order inquiry:\n\n".$body;
+        }
+
+        $conversation = DB::transaction(function () use ($customer, $producer, $body) {
+            $conversation = Conversation::firstOrCreate([
+                'customer_id' => $customer->id,
+                'producer_id' => $producer->id,
+            ]);
+            $conversation->messages()->create([
+                'sender_id' => $customer->id,
+                'body' => $body,
+            ]);
+            $conversation->touch();
+
+            return $conversation;
+        });
+
+        try {
+            Mail::raw(
+                "Hello {$producer->full_name},\n\n{$customer->full_name} ({$customer->email}) sent a direct farm order inquiry.\n\n{$body}\n\nReply directly to this email to contact the customer.",
+                fn ($message) => $message
+                    ->to($producer->email)
+                    ->replyTo($customer->email, $customer->full_name)
+                    ->subject('[Modern Farms] Direct order inquiry from '.$customer->full_name),
+            );
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+
+            return to_route('dashboard')->with(
+                'status',
+                'Your inquiry was saved in Messages, but the producer email notification could not be delivered. Please follow up in Messages.',
+            );
+        }
+
+        return to_route('dashboard')->with('status', 'Your order inquiry was emailed to the producer and saved in Messages.');
+    }
+
+    public function reviewService(Request $request, Order $order): RedirectResponse
+    {
+        $customer = $request->user();
+        abort_unless($customer->role === 'customer' && $order->customer_id === $customer->id, 404);
+
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'between:1,5'],
+            'comment' => ['required', 'string', 'min:10', 'max:1500'],
+        ]);
+
+        DB::transaction(function () use ($customer, $order, $data): void {
+            $lockedOrder = Order::query()
+                ->with('farm')
+                ->lockForUpdate()
+                ->findOrFail($order->id);
+            abort_unless($lockedOrder->customer_id === $customer->id, 404);
+            abort_unless($lockedOrder->status === 'delivered' && $lockedOrder->farm?->producer_id, 409, 'You can review a producer after your order is delivered.');
+
+            ServiceReview::query()->updateOrCreate(
+                ['order_id' => $lockedOrder->id],
+                [
+                    'customer_id' => $customer->id,
+                    'producer_id' => $lockedOrder->farm->producer_id,
+                    'rating' => $data['rating'],
+                    'comment' => trim($data['comment']),
+                ],
+            );
+        });
+
+        return back()->with('status', 'Thank you. Your service review has been saved.');
     }
 
     public function mpesaCallback(Request $request, MpesaService $mpesaService): JsonResponse

@@ -1,13 +1,18 @@
 <script>
   import { router, useForm } from "@inertiajs/svelte";
+  import DashboardHelp from "../../components/DashboardHelp.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import DashboardWelcome from "../../components/DashboardWelcome.svelte";
   import MessageInbox from "../../components/MessageInbox.svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
   import ProductImage from "../../components/ProductImage.svelte";
+  import ProfileForm from "../../components/ProfileForm.svelte";
+  import ReportPanel from "../../components/ReportPanel.svelte";
 
-  let { auth, products = [], orders = [], producers = [], conversations = [], payments = [], flash } = $props();
+  let { auth, products = [], favoriteProductIds = [], orders = [], producers = [], conversations = [], payments = [], flash } = $props();
   let activeView = $state("marketplace");
+  let savedProductIds = $state(new Set());
+  let favoriteRequests = $state({});
   let selectedCategory = $state("all");
   let selectedFarm = $state("all");
   let priceRange = $state("all");
@@ -15,11 +20,35 @@
   let sortBy = $state("popular");
   let productSearch = $state("");
   let cart = $state({});
-  let orderForm = useForm({ items: [], delivery_address: "", payment_method: "mpesa", mpesa_phone: "" });
+  let orderForm = useForm({ items: [], delivery_address: "", payment_method: "mpesa_direct", delivery_mode: "standard" });
+  let paymentReferenceForms = $state({});
+  let referenceSubmitting = $state({});
+  let acceptingQuotes = $state({});
+  let quoteErrors = $state({});
+  let reviewForms = $state({});
+  let emailInquiryForm = useForm({ product_id: "", quantity: 1, message: "" });
 
   $effect(() => {
-    if (!orderForm.mpesa_phone && auth.user.phone) {
-      orderForm.mpesa_phone = auth.user.phone;
+    savedProductIds = new Set(favoriteProductIds.map(String));
+  });
+
+  $effect(() => {
+    for (const order of orders) {
+      if (!paymentReferenceForms[order.id]) {
+        paymentReferenceForms[order.id] = useForm({ reference: order.manual_payment_reference ?? "" });
+      } else if (order.manual_payment_reference) {
+        paymentReferenceForms[order.id].reference = order.manual_payment_reference;
+      }
+
+      if (!reviewForms[order.id]) {
+        reviewForms[order.id] = useForm({
+          rating: order.service_review?.rating ?? 5,
+          comment: order.service_review?.comment ?? "",
+        });
+      } else if (order.service_review) {
+        reviewForms[order.id].rating = order.service_review.rating;
+        reviewForms[order.id].comment = order.service_review.comment;
+      }
     }
   });
   let selectedProduct = $state(null);
@@ -44,6 +73,7 @@
     const matchingProducts = products.filter((product) => {
       const matchesCategory = selectedCategory === "all" || product.category === selectedCategory;
       const matchesFarm = selectedFarm === "all" || String(product.farm_id) === selectedFarm;
+      const matchesSaved = activeView !== "saved" || savedProductIds.has(String(product.id));
       const matchesSearch = `${product.name} ${product.category} ${product.farm_name ?? ""} ${product.producer_name ?? ""}`.toLowerCase().includes(search);
       const matchesPrice = priceRange === "under-100"
         ? product.price < 100
@@ -58,7 +88,7 @@
           ? product.quantity_remaining < 10
           : true;
 
-      return matchesCategory && matchesFarm && matchesSearch && matchesPrice && matchesAvailability;
+      return matchesCategory && matchesFarm && matchesSaved && matchesSearch && matchesPrice && matchesAvailability;
     });
 
     return matchingProducts.sort((first, second) => {
@@ -74,6 +104,26 @@
   let activeOrders = $derived(orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length);
   let totalSpent = $derived(orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Number(o.total_amount || 0), 0));
   let unreadMessages = $derived(conversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0));
+  let notifications = $derived([
+    ...orders.filter((order) => order.delivery_fee_quoted_at && !order.delivery_fee_accepted_at && order.status !== "cancelled").slice(0, 3).map((order) => ({
+      id: `delivery-quote-${order.id}`,
+      title: `Review delivery quote for order #${order.id}`,
+      detail: `The quoted total is ${currency.format(Number(order.total_amount) + Number(order.delivery_fee))}. Accept it before confirming the order.`,
+      view: "orders",
+    })),
+    ...orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).slice(0, 3).map((order) => ({
+      id: `order-${order.id}`,
+      title: `Order #${order.id} is ${order.status.replaceAll("_", " ")}`,
+      detail: order.payment_status === "awaiting_producer_confirmation" ? "Waiting for the producer to confirm your payment." : "Open your orders to see the latest details.",
+      view: "orders",
+    })),
+    ...payments.filter((payment) => payment.status === "failed").slice(0, 2).map((payment) => ({
+      id: `payment-${payment.id}`,
+      title: "M-Pesa payment needs attention",
+      detail: payment.result_description ?? "Review the payment and retry if needed.",
+      view: "orders",
+    })),
+  ]);
   let firstName = $derived((auth.user.full_name ?? "").trim().split(/\s+/)[0] || "there");
   let initials = $derived((auth.user.full_name ?? "?").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase());
 
@@ -92,9 +142,12 @@
 
   let tabs = $derived([
     { view: "marketplace", label: "Marketplace", icon: "▦", badge: cartItems.length || null },
+    { view: "saved", label: "Saved", icon: "♡", count: savedProductIds.size },
     { view: "orders", label: "My orders", icon: "📦", count: orders.length },
+    { view: "reports", label: "Reports", icon: "▤" },
     { view: "messages", label: "Messages", icon: "✉", count: unreadMessages || undefined },
     { view: "profile", label: "Account", icon: "♙" },
+    { view: "help", label: "Help & guides", icon: "?" },
   ]);
 
   function resetFilters() {
@@ -104,6 +157,27 @@
     availability = "all";
     sortBy = "popular";
     productSearch = "";
+  }
+
+  function toggleFavorite(product) {
+    const productId = String(product.id);
+    if (favoriteRequests[productId]) return;
+
+    favoriteRequests[productId] = true;
+    const isSaved = savedProductIds.has(productId);
+    const complete = () => { delete favoriteRequests[productId]; };
+
+    if (isSaved) {
+      router.delete(`/dashboard/favorites/${product.id}`, {
+        preserveScroll: true,
+        onFinish: complete,
+      });
+    } else {
+      router.post(`/dashboard/favorites/${product.id}`, {}, {
+        preserveScroll: true,
+        onFinish: complete,
+      });
+    }
   }
 
   function addToCart(product) {
@@ -120,6 +194,7 @@
 
   function openProductDetails(product, event) {
     productTrigger = event.currentTarget;
+    emailInquiryForm.resetAndClearErrors();
     selectedProduct = product;
   }
 
@@ -147,13 +222,55 @@
         orderForm.resetAndClearErrors();
         activeView = "orders";
       },
+    });
+  }
+
+  function submitPaymentReference(order) {
+    const form = paymentReferenceForms[order.id];
+    if (!form || referenceSubmitting[order.id]) return;
+
+    referenceSubmitting[order.id] = true;
+    form.post(`/dashboard/orders/${order.id}/payment-reference`, {
+      preserveScroll: true,
+      onFinish: () => { delete referenceSubmitting[order.id]; },
+    });
+  }
+
+  function acceptDeliveryQuote(order) {
+    if (acceptingQuotes[order.id] || !order.delivery_fee_quoted_at || order.delivery_fee_accepted_at) return;
+
+    acceptingQuotes[order.id] = true;
+    delete quoteErrors[order.id];
+    router.post(`/dashboard/orders/${order.id}/delivery-quote/accept`, {}, {
+      preserveScroll: true,
       onError: (errors) => {
-        if (errors.payment_phone) {
-          cart = {};
-          activeView = "orders";
-        }
+        quoteErrors[order.id] = Object.values(errors)[0] ?? "The delivery quote could not be accepted.";
+      },
+      onFinish: () => { delete acceptingQuotes[order.id]; },
+    });
+  }
+
+  function emailProducerInquiry(event) {
+    event.preventDefault();
+    if (!selectedProduct?.producer_id || emailInquiryForm.processing) return;
+
+    emailInquiryForm.product_id = selectedProduct.id;
+    emailInquiryForm.quantity = Math.max(1, Number(cart[selectedProduct.id] ?? 1));
+    emailInquiryForm.post(`/dashboard/producers/${selectedProduct.producer_id}/inquiries`, {
+      preserveScroll: true,
+      onSuccess: () => {
+        closeProductDetails();
+        activeView = "messages";
+        emailInquiryForm.resetAndClearErrors();
       },
     });
+  }
+
+  function submitServiceReview(order) {
+    const form = reviewForms[order.id];
+    if (!form || form.processing) return;
+
+    form.post(`/dashboard/orders/${order.id}/review`, { preserveScroll: true });
   }
 
   let checkingPayments = $state({});
@@ -194,7 +311,7 @@
   }
 </script>
 
-<PortalLayout title="Customer dashboard" user={auth.user}>
+<PortalLayout title="Customer dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
   <section class="dashboard-shell mx-auto max-w-[1500px] space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8" data-dashboard-role="customer">
     <DashboardWelcome accent="customer" eyebrow="Customer portal" title={`Welcome back, ${firstName}`} description="Fresh produce sourced directly from trusted farms.">
       {#snippet children()}
@@ -232,13 +349,13 @@
           <p class="mb-5 flex items-center gap-3 rounded-2xl border border-green-200 bg-green-50 px-5 py-3.5 text-sm font-medium text-green-900" role="status"><span aria-hidden="true">✓</span> {flash.status}</p>
         {/if}
 
-        {#if activeView === "marketplace"}
+        {#if activeView === "marketplace" || activeView === "saved"}
           <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div class="min-w-0">
               <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p class="text-xs font-bold uppercase tracking-[0.14em] text-[#568268]">Marketplace</p>
-                  <h2 class="mt-1 text-xl font-extrabold tracking-tight text-[#173f32] sm:text-2xl">Shop fresh from local farms</h2>
+                  <p class="text-xs font-bold uppercase tracking-[0.14em] text-[#568268]">{activeView === "saved" ? "Your collection" : "Marketplace"}</p>
+                  <h2 class="mt-1 text-xl font-extrabold tracking-tight text-[#173f32] sm:text-2xl">{activeView === "saved" ? "Saved products" : "Shop fresh from local farms"}</h2>
                 </div>
                 <p class="text-sm text-slate-500">{products.length} fresh product{products.length === 1 ? "" : "s"}</p>
               </div>
@@ -318,8 +435,8 @@
             </div>
           {:else if filteredProducts.length === 0}
             <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-10 text-center">
-              <p class="font-semibold text-[#173f32]">No products match these filters.</p>
-              <p class="mt-1 text-sm text-slate-500">Try a different search or clear the selected filters.</p>
+              <p class="font-semibold text-[#173f32]">{activeView === "saved" ? "You have not saved any products yet." : "No products match these filters."}</p>
+              <p class="mt-1 text-sm text-slate-500">{activeView === "saved" ? "Tap the heart on a marketplace listing to save it here." : "Try a different search or clear the selected filters."}</p>
               <button type="button" class={`${btnPrimary} mt-4`} onclick={resetFilters}>Clear filters</button>
             </div>
           {:else}
@@ -342,6 +459,11 @@
                       <span class="shrink-0 rounded-full bg-[#f0f6f1] px-2.5 py-1 text-[11px] font-semibold text-[#416650]">{product.category}</span>
                     </div>
                     <p class="mt-1 text-xs text-slate-500">{product.farm_name ?? "Local farm"}{product.producer_name ? ` · ${product.producer_name}` : ""}</p>
+                    {#if product.producer_rating}
+                      <p class="mt-1 text-xs font-semibold text-amber-700" aria-label={`${product.producer_rating} out of 5 stars from ${product.producer_review_count} service reviews`}>★ {product.producer_rating} · {product.producer_review_count} service review{product.producer_review_count === 1 ? "" : "s"}</p>
+                    {:else}
+                      <p class="mt-1 text-xs text-slate-500">No service reviews yet</p>
+                    {/if}
                     {#if product.farm_location || product.farm_county}
                       <p class="mt-1 text-xs text-slate-500">⌖ {[product.farm_location, product.farm_county].filter(Boolean).join(", ")}</p>
                     {/if}
@@ -351,8 +473,9 @@
                     <div class="mt-auto pt-4">
                       <p class="text-lg font-extrabold text-[#173f2a]">{currency.format(product.price)} <span class="text-xs font-medium text-slate-500">/ {product.unit}</span></p>
                       <p class="mt-1 text-xs text-slate-500">{product.quantity_remaining} {product.unit} available</p>
-                      <div class="mt-3 grid grid-cols-[auto_1fr] gap-2">
+                      <div class="mt-3 grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2">
                         <button type="button" class="rounded-xl border border-[#d6e0d8] px-3 py-2 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5]" aria-label={`View details for ${product.name}`} onclick={(event) => openProductDetails(product, event)}>Details</button>
+                        <button type="button" class="rounded-xl border border-[#d6e0d8] px-3 py-2 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5] disabled:opacity-50" aria-pressed={savedProductIds.has(String(product.id))} aria-label={`${savedProductIds.has(String(product.id)) ? "Remove" : "Save"} ${product.name} ${savedProductIds.has(String(product.id)) ? "from" : "to"} favorites`} disabled={favoriteRequests[String(product.id)]} onclick={() => toggleFavorite(product)}>{savedProductIds.has(String(product.id)) ? "♥" : "♡"}</button>
                         <button type="button" class={btnPrimary} disabled={inBasket >= product.quantity_remaining} onclick={() => addToCart(product)}>
                           {inBasket > 0 ? `In basket · Add more (${inBasket})` : "Add to basket"}
                         </button>
@@ -402,37 +525,42 @@
             </ul>
             <div class="mt-3 border-t border-slate-200 pt-4">
               <div class="flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-600">Subtotal</span><span class="text-sm font-semibold text-[#173f2a]">{currency.format(cartTotal)}</span></div>
-              <div class="mt-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-600">Delivery fee</span><span class="text-sm font-semibold text-[#173f2a]">Calculated after ordering</span></div>
-              <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3"><span class="font-bold text-[#173f2a]">Estimated total</span><span class="text-xl font-extrabold text-[#173f2a]">{currency.format(cartTotal)}</span></div>
+              <div class="mt-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-600">Delivery fee</span><span class="text-sm font-semibold text-[#173f2a]">Producer quote after ordering</span></div>
+              <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3"><span class="font-bold text-[#173f2a]">Product total</span><span class="text-xl font-extrabold text-[#173f2a]">{currency.format(cartTotal)}</span></div>
+              <p class="mt-2 text-xs leading-5 text-slate-500">VAT is not calculated while verified Kenyan product tax categories and rates are pending.</p>
               <label for="delivery-address" class="mt-5 block text-sm font-semibold">Delivery address</label>
               <textarea id="delivery-address" bind:value={orderForm.delivery_address} rows="3" maxlength="255" class={`${field} mt-1.5`} placeholder="Street, area, county" required aria-invalid={orderForm.errors.delivery_address ? "true" : undefined} aria-describedby={orderForm.errors.delivery_address ? "delivery-address-error" : undefined}></textarea>
               {#if orderForm.errors.delivery_address}
                 <p id="delivery-address-error" class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.delivery_address}</p>
               {/if}
               <fieldset class="mt-5">
+                <legend class="text-sm font-semibold">Delivery mode</legend>
+                <div class="mt-2 grid gap-2 sm:grid-cols-3">
+                  {#each [["standard", "Standard"], ["express", "Express"], ["pickup", "Pickup"]] as [value, label]}
+                    <label class={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm ${orderForm.delivery_mode === value ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
+                      <input type="radio" bind:group={orderForm.delivery_mode} value={value} class="accent-[#176b3b]" />
+                      <span class="font-semibold">{label}</span>
+                    </label>
+                  {/each}
+                </div>
+                {#if orderForm.errors.delivery_mode}<p class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.delivery_mode}</p>{/if}
+                <p class="mt-2 text-xs leading-5 text-slate-500">Each producer will confirm availability and quote the delivery fee in your order.</p>
+              </fieldset>
+              <fieldset class="mt-5">
                 <legend class="text-sm font-semibold">Payment method</legend>
                 <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                  <label class={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${orderForm.payment_method === "mpesa" ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
-                    <input type="radio" bind:group={orderForm.payment_method} value="mpesa" class="mt-0.5 accent-[#176b3b]" />
-                    <span><strong class="block">M-Pesa</strong><span class="mt-0.5 block text-xs text-slate-500">Pay securely from your phone</span></span>
+                  <label class={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${orderForm.payment_method === "mpesa_direct" ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
+                    <input type="radio" bind:group={orderForm.payment_method} value="mpesa_direct" class="mt-0.5 accent-[#176b3b]" />
+                    <span><strong class="block">Pay producer by M-Pesa</strong><span class="mt-0.5 block text-xs text-slate-500">Transfer using the producer’s Till or Paybill; submit the reference after ordering.</span></span>
                   </label>
                   <label class={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${orderForm.payment_method === "pay_on_delivery" ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
                     <input type="radio" bind:group={orderForm.payment_method} value="pay_on_delivery" class="mt-0.5 accent-[#176b3b]" />
                     <span><strong class="block">Pay on delivery</strong><span class="mt-0.5 block text-xs text-slate-500">Pay when your order arrives</span></span>
                   </label>
                 </div>
+                {#if orderForm.errors.payment_method}<p class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.payment_method}</p>{/if}
               </fieldset>
-              {#if orderForm.payment_method === "mpesa"}
-                <label for="mpesa-phone" class="mt-4 block text-sm font-semibold">M-Pesa phone number</label>
-                <input id="mpesa-phone" bind:value={orderForm.mpesa_phone} type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="0712 345 678" class={`${field} mt-1.5`} aria-invalid={orderForm.errors.mpesa_phone || orderForm.errors.payment_phone ? "true" : undefined} />
-              {/if}
-              {#if orderForm.errors.mpesa_phone}
-                <p class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.mpesa_phone}</p>
-              {/if}
-              {#if orderForm.errors.payment_phone}
-                <p class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.payment_phone}</p>
-              {/if}
-              <button type="button" class={`${btnPrimary} mt-4 w-full py-3.5 text-base`} disabled={!orderForm.delivery_address.trim() || (orderForm.payment_method === "mpesa" && !orderForm.mpesa_phone.trim()) || orderForm.processing} onclick={placeOrder}>{orderForm.processing ? "Placing order…" : orderForm.payment_method === "mpesa" ? "Place order & pay" : "Place order"}</button>
+              <button type="button" class={`${btnPrimary} mt-4 w-full py-3.5 text-base`} disabled={!orderForm.delivery_address.trim() || orderForm.processing} onclick={placeOrder}>{orderForm.processing ? "Placing order…" : "Place order"}</button>
               <p class="mt-3 text-center text-xs text-slate-500">You can cancel until the farmer starts preparing it.</p>
             </div>
           {/if}
@@ -496,16 +624,92 @@
                     </li>
                   {/each}
                 </ul>
+                {#if order.status === "delivered" && reviewForms[order.id]}
+                  {@const reviewForm = reviewForms[order.id]}
+                  <form class="mt-4 rounded-xl border border-[#e3ebe5] bg-white p-4" onsubmit={(event) => { event.preventDefault(); submitServiceReview(order); }}>
+                    <fieldset>
+                      <legend class="text-sm font-bold">{order.service_review ? "Update your service review" : "Rate this farm’s service"}</legend>
+                      <div class="mt-2 flex gap-1" role="group" aria-label="Rate service from 1 to 5 stars">
+                        {#each [1, 2, 3, 4, 5] as rating}
+                          <button type="button" class="rounded-lg px-2 py-1 text-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500" aria-label={`${rating} ${rating === 1 ? "star" : "stars"}`} aria-pressed={Number(reviewForm.rating) === rating} onclick={() => (reviewForm.rating = rating)}>{Number(reviewForm.rating) >= rating ? "★" : "☆"}</button>
+                        {/each}
+                      </div>
+                    </fieldset>
+                    <label class="mt-3 block text-sm font-semibold">Your comments
+                      <textarea bind:value={reviewForm.comment} rows="3" maxlength="1500" class={`${field} resize-y`} placeholder="How was the farm’s service?"></textarea>
+                    </label>
+                    {#if reviewForm.errors.rating}<p class="mt-1 text-sm text-red-700" role="alert">{reviewForm.errors.rating}</p>{/if}
+                    {#if reviewForm.errors.comment}<p class="mt-1 text-sm text-red-700" role="alert">{reviewForm.errors.comment}</p>{/if}
+                    <button type="submit" class={`${btnPrimary} mt-3`} disabled={reviewForm.processing || !reviewForm.comment.trim()}>{reviewForm.processing ? "Saving…" : order.service_review ? "Update review" : "Submit review"}</button>
+                  </form>
+                {/if}
+                <section class="mt-4 rounded-xl border border-[#e3ebe5] bg-white p-4" aria-label={`Order total for order ${order.id}`}>
+                  <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between gap-3"><dt>Products subtotal</dt><dd class="font-semibold">{currency.format(order.total_amount)}</dd></div>
+                    <div class="flex justify-between gap-3"><dt>Delivery fee ({order.delivery_mode})</dt><dd class="font-semibold">{order.delivery_fee_quoted_at ? currency.format(order.delivery_fee) : "Quote pending"}</dd></div>
+                    {#if order.delivery_fee_quoted_at}
+                      <div class="flex justify-between gap-3 border-t border-[#e3ebe5] pt-2 text-base font-extrabold"><dt>Total due</dt><dd>{currency.format(Number(order.total_amount) + Number(order.delivery_fee))}</dd></div>
+                    {/if}
+                  </dl>
+                  {#if !order.delivery_fee_quoted_at && order.status !== "cancelled"}
+                    <p class="mt-3 text-sm text-amber-800">The producer must confirm the delivery fee before you can confirm this order or submit payment.</p>
+                  {:else if order.delivery_fee_quoted_at && !order.delivery_fee_accepted_at && order.status !== "cancelled" && order.payment_status !== "paid"}
+                    <p class="mt-3 text-sm text-slate-600">Review the quoted fee and total. Accepting confirms that you agree to pay this amount.</p>
+                    <button type="button" class={`${btnPrimary} mt-3`} disabled={acceptingQuotes[order.id]} onclick={() => acceptDeliveryQuote(order)}>{acceptingQuotes[order.id] ? "Accepting…" : "Accept delivery quote"}</button>
+                    {#if quoteErrors[order.id]}<p class="mt-2 text-sm text-red-700" role="alert">{quoteErrors[order.id]}</p>{/if}
+                  {:else if order.delivery_fee_accepted_at}
+                    <p class="mt-2 text-xs text-green-800">Delivery quote accepted. The total due includes the quoted fee.</p>
+                  {:else if order.payment_status === "paid"}
+                    <p class="mt-2 text-xs text-slate-500">This order is already paid. Its delivery quote is shown for record keeping.</p>
+                  {/if}
+                </section>
+                <div class="mt-4 rounded-xl border border-[#e3ebe5] bg-white p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="font-bold text-[#173f2a]">Payment</p>
+                    <span class={`rounded-full px-3 py-1 text-xs font-bold capitalize ${order.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"}`}>{order.payment_status.replaceAll("_", " ")}</span>
+                  </div>
+                  {#if order.payment_method === "mpesa_direct"}
+                    <p class="mt-2 text-sm text-slate-600">Pay this farm directly. The producer will check the transaction in their M-Pesa account before confirming payment.</p>
+                    {#if order.delivery_fee_quoted_at && order.delivery_fee_accepted_at}
+                      <p class="mt-2 text-sm font-bold text-[#173f2a]">Send {currency.format(Number(order.total_amount) + Number(order.delivery_fee))} total, including the accepted delivery fee.</p>
+                    {/if}
+                    {#if order.producer_payment?.business_number}
+                      <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                        <div><dt class="text-xs font-semibold uppercase text-slate-500">Account type</dt><dd class="mt-1 font-semibold">{order.producer_payment.type === "paybill" ? "Paybill" : "Buy Goods Till"}</dd></div>
+                        <div><dt class="text-xs font-semibold uppercase text-slate-500">Business number</dt><dd class="mt-1 font-semibold">{order.producer_payment.business_number}</dd></div>
+                        {#if order.producer_payment.account_number}<div><dt class="text-xs font-semibold uppercase text-slate-500">Account number</dt><dd class="mt-1 font-semibold">{order.producer_payment.account_number}</dd></div>{/if}
+                        {#if order.producer_payment.name}<div><dt class="text-xs font-semibold uppercase text-slate-500">Account name</dt><dd class="mt-1 font-semibold">{order.producer_payment.name}</dd></div>{/if}
+                      </dl>
+                    {:else}
+                      <p class="mt-2 text-sm text-red-700" role="alert">This producer has not completed their payment details. Contact them before transferring money.</p>
+                    {/if}
+                    {#if order.payment_status !== "paid" && order.delivery_fee_quoted_at && order.delivery_fee_accepted_at && paymentReferenceForms[order.id]}
+                      <label for={`payment-reference-${order.id}`} class="mt-4 block text-sm font-semibold">M-Pesa transaction reference
+                        <input id={`payment-reference-${order.id}`} bind:value={paymentReferenceForms[order.id].reference} maxlength="30" autocomplete="off" placeholder="e.g. QGH7..." class={`${field} mt-1.5`} aria-invalid={paymentReferenceForms[order.id].errors.reference ? "true" : undefined} />
+                        {#if paymentReferenceForms[order.id].errors.reference}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{paymentReferenceForms[order.id].errors.reference}</span>{/if}
+                      </label>
+                      <button type="button" class="mt-3 rounded-xl border border-[#d6e0d8] px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5] disabled:opacity-50" disabled={referenceSubmitting[order.id] || paymentReferenceForms[order.id].processing || !paymentReferenceForms[order.id].reference.trim()} onclick={() => submitPaymentReference(order)}>{referenceSubmitting[order.id] ? "Submitting…" : order.manual_payment_reference ? "Update reference" : "Submit payment reference"}</button>
+                      {#if order.manual_payment_reference}<p class="mt-2 text-xs text-slate-500">Reference submitted: {order.manual_payment_reference}. Payment is not complete until the producer confirms it.</p>{/if}
+                    {/if}
+                  {:else if order.payment_method === "pay_on_delivery"}
+                    <p class="mt-2 text-sm text-slate-600">Pay on delivery. The producer will confirm receipt after delivering your order.</p>
+                    {#if order.delivery_fee_quoted_at && order.delivery_fee_accepted_at}
+                      <p class="mt-2 text-sm font-bold text-[#173f2a]">Amount due on delivery: {currency.format(Number(order.total_amount) + Number(order.delivery_fee))}</p>
+                    {/if}
+                  {:else}
+                    <p class="mt-2 text-sm text-slate-600">This order uses the existing M-Pesa gateway. Check the payment status above; do not make a second transfer unless the payment is marked failed.</p>
+                  {/if}
+                </div>
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <p class="font-bold">Total <span class="ml-2 text-xl font-extrabold text-[#173f2a]">{currency.format(order.total_amount)}</span></p>
                   {#if ["pending", "confirmed", "processing"].includes(order.status)}
                     <button type="button" class="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60" disabled={cancelling[order.id]} onclick={() => cancelOrder(order)}>{cancelling[order.id] ? "Cancelling…" : "Cancel order"}</button>
                   {/if}
+                  <a href={`/dashboard/orders/${order.id}/receipt`} class="rounded-xl border border-[#d6e0d8] bg-white px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5]">Download receipt (PDF)</a>
                 </div>
                 {#if order.delivery_fee > 0 || order.courier_name || order.tracking_number || order.estimated_delivery_at}
                   <dl class="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4 text-sm sm:grid-cols-2">
                     {#if order.delivery_fee > 0}
-                      <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Quoted delivery fee</dt><dd class="mt-1 font-semibold text-[#173f2a]">{currency.format(order.delivery_fee)} <span class="font-normal text-slate-500">(separate from order total)</span></dd></div>
+                      <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Quoted delivery fee</dt><dd class="mt-1 font-semibold text-[#173f2a]">{currency.format(order.delivery_fee)} <span class="font-normal text-slate-500">({order.delivery_fee_accepted_at ? "included in total due" : "awaiting your acceptance"})</span></dd></div>
                     {/if}
                     {#if order.courier_name}
                       <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Courier</dt><dd class="mt-1 font-semibold text-[#173f2a]">{order.courier_name}</dd></div>
@@ -523,23 +727,15 @@
           </div>
         {/if}
       </section>
+    {:else if activeView === "reports"}
+      <section class="mt-8">
+        <h2 class="text-2xl font-bold tracking-tight">My reports</h2>
+        <ReportPanel accent="customer" />
+      </section>
     {:else if activeView === "profile"}
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">My profile</h2>
-        <article class={`${card} mt-5 max-w-2xl overflow-hidden`}>
-          <div class="h-24 bg-gradient-to-r from-[#0e3020] to-[#1f6b43]"></div>
-          <div class="px-6 pb-6">
-            <div class="-mt-10 flex items-end gap-4">
-              <div class="grid size-20 place-items-center rounded-full border-4 border-white bg-[#d8e9b8] text-xl font-extrabold text-[#173f2a]">{initials}</div>
-              <div class="pb-1"><h3 class="text-lg font-bold">{auth.user.full_name}</h3><p class="text-sm text-slate-500">Customer account</p></div>
-            </div>
-            <dl class="mt-6 grid gap-3 sm:grid-cols-2">
-              {#each [["Email", auth.user.email], ["Phone", auth.user.phone ?? "Not provided"], ["Account type", auth.user.role], ["Account status", auth.user.status]] as [label, value]}
-                <div class="rounded-xl bg-[#f4f8f5] p-4"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt><dd class={`mt-1 break-words font-semibold ${label.startsWith("Account") ? "capitalize" : ""}`}>{value}</dd></div>
-              {/each}
-            </dl>
-          </div>
-        </article>
+        <ProfileForm user={auth.user} accent="customer" />
       </section>
     {:else if activeView === "messages"}
       <section class="mt-8">
@@ -547,6 +743,8 @@
         <p class="mb-5 mt-1 text-sm text-slate-500">Ask a farmer about their harvest or an order.</p>
         <MessageInbox user={auth.user} {producers} {conversations} {errors} accent="customer" />
       </section>
+    {:else if activeView === "help"}
+      <DashboardHelp role="customer" />
     {/if}
       </div>
     </div>
@@ -587,6 +785,19 @@
               <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Location</dt><dd class="mt-1 font-semibold text-[#173f2a]">{[selectedProduct.farm_location, selectedProduct.farm_county].filter(Boolean).join(", ")}</dd></div>
             {/if}
           </dl>
+          {#if selectedProduct.producer_rating}
+            <p class="mt-4 text-sm font-semibold text-amber-700">Producer service rating: ★ {selectedProduct.producer_rating} / 5 <span class="font-normal text-slate-500">({selectedProduct.producer_review_count} reviews)</span></p>
+          {/if}
+          <form class="mt-5 rounded-2xl border border-[#e3ebe5] bg-[#fbfcfa] p-4" onsubmit={emailProducerInquiry}>
+            <h3 class="font-bold text-[#173f2a]">Order directly from the farm</h3>
+            <p class="mt-1 text-sm text-slate-600">Email the producer to ask about availability, bulk quantities, or arranging a direct farm order.</p>
+            <label class="mt-3 block text-sm font-semibold">Message to the producer
+              <textarea bind:value={emailInquiryForm.message} rows="3" maxlength="2000" class={`${field} resize-y`} placeholder={`Hello, I’m interested in ordering ${selectedProduct.name}. Please contact me about availability and delivery.`}></textarea>
+            </label>
+            {#if emailInquiryForm.errors.message}<p class="mt-1 text-sm text-red-700" role="alert">{emailInquiryForm.errors.message}</p>{/if}
+            {#if emailInquiryForm.errors.product_id}<p class="mt-1 text-sm text-red-700" role="alert">{emailInquiryForm.errors.product_id}</p>{/if}
+            <button type="submit" class={`${btnPrimary} mt-3 w-full sm:w-auto`} disabled={!emailInquiryForm.message.trim() || emailInquiryForm.processing}>{emailInquiryForm.processing ? "Sending email…" : "Email producer about direct order"}</button>
+          </form>
           <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button type="button" class="rounded-xl border border-[#d6e0d8] px-5 py-3 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5]" onclick={closeProductDetails}>Continue browsing</button>
             <button

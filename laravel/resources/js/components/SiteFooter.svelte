@@ -4,9 +4,13 @@
   const explore = [
     { label: "About us", href: "/about" },
     { label: "Services", href: "/services" },
+    { label: "Buyer guide", href: "/buyer-guide" },
+    { label: "Producer guide", href: "/producer-guide" },
     { label: "Farm tour", href: "/farm-tour" },
     { label: "Gallery", href: "/gallery" },
     { label: "Blog", href: "/blog" },
+    { label: "Marketplace standards", href: "/marketplace-standards" },
+    { label: "Policies", href: "/policies" },
     { label: "How we work", href: "/#how-we-work" },
     { label: "Marketplace", href: "/#marketplace" }
   ];

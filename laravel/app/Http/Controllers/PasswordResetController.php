@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class PasswordResetController extends Controller
 {
@@ -25,9 +26,17 @@ class PasswordResetController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        Password::sendResetLink([
-            'email' => strtolower(trim($data['email'])),
-        ]);
+        try {
+            Password::sendResetLink([
+                'email' => strtolower(trim($data['email'])),
+            ]);
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+
+            return back()->withErrors([
+                'email' => 'The reset email could not be sent right now. Please try again later or contact support.',
+            ]);
+        }
 
         return back()->with(
             'status',

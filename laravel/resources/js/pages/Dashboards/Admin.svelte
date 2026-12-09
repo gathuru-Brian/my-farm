@@ -1,9 +1,11 @@
 <script>
   import { router, useForm } from "@inertiajs/svelte";
+  import AdminActivityChart from "../../components/AdminActivityChart.svelte";
+  import DashboardHelp from "../../components/DashboardHelp.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
 
-  let { auth, stats = {}, producers = [], customers = [], products = [], orders = [], contactMessages = [], salesByDay = [], topFarmsThisWeek = [], flash } = $props();
+  let { auth, stats = {}, producers = [], customers = [], products = [], orders = [], contactMessages = [], analyticsByDay = [], topFarmsThisWeek = [], flash } = $props();
   let activeView = $state("overview");
   let dashboardSearch = $state("");
   let showSearchResults = $state(false);
@@ -19,11 +21,9 @@
   let resendingInvitations = $state({});
   let reviewingContactMessages = $state({});
 
-  const DAY = 86400000;
   const orderStatuses = ["pending", "confirmed", "processing", "ready", "shipped", "delivered", "cancelled"];
   const currency = new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 2 });
   const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 });
-  const compactCurrency = new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", notation: "compact", maximumFractionDigits: 1 });
   const badge = {
     pending: "bg-amber-100 text-amber-800", confirmed: "bg-blue-100 text-blue-800", processing: "bg-indigo-100 text-indigo-800",
     ready: "bg-teal-100 text-teal-800", shipped: "bg-sky-100 text-sky-800", delivered: "bg-green-100 text-green-800",
@@ -62,6 +62,16 @@
     .filter((order) => order.status !== "cancelled" && order.payment_status === "pending").length));
   let pendingOrders = $derived(orders.filter((o) => o.status === "pending").length);
   let unreadContactMessages = $derived(contactMessages.filter((message) => !message.reviewed_at).length);
+  let notifications = $derived([
+    ...pendingProducers.slice(0, 5).map((producer) => ({
+      id: `producer-${producer.id}`,
+      title: `${producer.name} is awaiting approval`,
+      detail: producer.email,
+      view: "producers",
+    })),
+    ...(pendingOrders ? [{ id: "orders", title: "Orders need review", detail: `${pendingOrders} order${pendingOrders === 1 ? "" : "s"} are awaiting producer action.`, view: "orders" }] : []),
+    ...(unreadContactMessages ? [{ id: "contact", title: "New contact messages", detail: `${unreadContactMessages} message${unreadContactMessages === 1 ? "" : "s"} need review.`, view: "contact-inbox" }] : []),
+  ]);
   let recentOrders = $derived(orders.slice(0, 4));
   let topCategories = $derived.by(() => {
     const counts = new Map();
@@ -81,36 +91,7 @@
   let statusCounts = $derived(orderStatuses.map((s) => ({ status: s, count: orders.filter((o) => o.status === s).length })));
   let maxCount = $derived(Math.max(1, ...statusCounts.map((s) => s.count)));
 
-  // Time series: only drawn when orders carry a created_at date
-  const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
-  let hasDates = $derived(salesByDay.length > 0 || orders.some((o) => o.created_at && !Number.isNaN(new Date(o.created_at).getTime())));
-  let series = $derived.by(() => {
-    const today = startOfDay(new Date());
-    const pts = Array.from({ length: range }, (_, i) => ({ t: today - (range - 1 - i) * DAY, revenue: 0, orders: 0 }));
-    if (salesByDay.length > 0) {
-      for (const day of salesByDay) {
-        const [year, month, date] = day.date.split("-").map(Number);
-        const point = pts.find((item) => item.t === new Date(year, month - 1, date).getTime());
-        if (point) {
-          point.orders = Number(day.orders);
-          point.revenue = Number(day.revenue);
-        }
-      }
-    } else {
-      for (const order of orders) {
-        if (!order.created_at) continue;
-        const point = pts.find((item) => item.t === startOfDay(order.created_at));
-        if (point) {
-          point.orders += 1;
-          if (order.status !== "cancelled") point.revenue += Number(order.total_amount || 0);
-        }
-      }
-    }
-    return pts;
-  });
-  let maxRev = $derived(Math.max(1, ...series.map((p) => p.revenue)));
-  let labelStep = $derived(Math.ceil(range / 7));
-  const dayLabel = (t) => new Intl.DateTimeFormat("en-KE", range === 7 ? { weekday: "short" } : { day: "numeric", month: "short" }).format(new Date(t));
+  let analyticsSeries = $derived(analyticsByDay.slice(-range));
 
   let filteredOrders = $derived(orders.filter((o) =>
     (orderFilter === "all" || o.status === orderFilter) &&
@@ -158,7 +139,8 @@
     { view: "orders", label: "Orders", icon: "▤", count: orders.length },
     { view: "contact-inbox", label: "Contact inbox", icon: "✉", badge: unreadContactMessages || null },
     { view: "products", label: "Products", icon: "▦" },
-    { view: "activity", label: "Activity", icon: "◷" }
+    { view: "activity", label: "Activity", icon: "◷" },
+    { view: "help", label: "Help & guides", icon: "?" }
   ]);
 
   let statCards = $derived([
@@ -265,7 +247,7 @@
   if (event.key === "Escape") showSearchResults = false;
 }} />
 
-<PortalLayout title="Admin dashboard" user={auth.user}>
+<PortalLayout title="Admin dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
   <div class="min-h-full bg-[#f6f8f3]">
   <section class="dashboard-shell mx-auto max-w-[1500px] px-4 py-5 sm:px-5 lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:px-8 lg:py-7" data-dashboard-role="admin">
     <header class="flex flex-col justify-between gap-4 md:flex-row md:items-center lg:col-start-2 lg:row-start-1">
@@ -359,35 +341,16 @@
       <div class="mt-5 grid items-stretch gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
         <article class={`${card} min-w-0 p-5 sm:p-6`}>
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div><h3 class="text-base font-extrabold text-[#263b30]">Sales by day</h3><p class="mt-1 text-xs text-slate-500">Order value, excluding cancelled orders.</p></div>
-            <div class="flex gap-1 rounded-xl bg-[#f1f5ef] p-1" role="group" aria-label="Sales chart range">
+            <div><h3 class="text-base font-extrabold text-[#263b30]">Marketplace activity</h3><p class="mt-1 text-xs text-slate-500">Landing-page visits, customer orders, and revenue by day.</p></div>
+            <div class="flex gap-1 rounded-xl bg-[#f1f5ef] p-1" role="group" aria-label="Analytics chart range">
               {#each [7, 30, 90] as days}
                 <button type="button" aria-pressed={range === days} onclick={() => (range = days)} class={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${range === days ? "bg-white text-[#174b32] shadow-sm" : "text-slate-500 hover:text-[#174b32]"}`}>{days}D</button>
               {/each}
             </div>
           </div>
-          {#if hasDates}
-            <div class="mt-5 overflow-x-auto pb-1">
-              <div class="grid h-48 items-end gap-1.5 border-b border-[#e8eee8] px-1 sm:gap-2" style={`grid-template-columns: repeat(${series.length}, minmax(0, 1fr)); min-width: ${Math.max(250, series.length * 28)}px`} role="img" aria-label={`Daily sales for the last ${range} days`}>
-                {#each series as point, index (point.t)}
-                  <div class="flex h-full min-w-0 flex-col items-center justify-end gap-2">
-                    <div class="flex min-h-0 w-full flex-1 items-end">
-                      <span class={`relative block w-full rounded-t-md transition-all ${point.revenue > 0 && point.revenue === maxRev ? "bg-[#df8b2c]" : "bg-[#34765b]"}`} style={`height: ${point.revenue > 0 ? Math.max(5, (point.revenue / maxRev) * 100) : 0}%`} title={`${dayLabel(point.t)}: ${currency.format(point.revenue)}`}>
-                        {#if point.revenue > 0 && point.revenue === maxRev}
-                          <span class="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold text-[#9a5d19]">{compactCurrency.format(point.revenue)}</span>
-                        {/if}
-                      </span>
-                    </div>
-                    {#if index % labelStep === 0}
-                      <span class="truncate text-[10px] text-slate-500 sm:text-xs">{dayLabel(point.t)}</span>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {:else}
-            <div class="mt-5 grid h-48 place-items-center rounded-xl bg-[#f6f8f3] text-sm text-slate-500">Sales activity will appear here when orders arrive.</div>
-          {/if}
+          <div class="mt-5">
+            <AdminActivityChart data={analyticsSeries} {range} />
+          </div>
         </article>
 
         <article class={`${card} p-5 sm:p-6`}>
@@ -731,6 +694,8 @@
           </div>
         {/if}
       </section>
+    {:else if activeView === "help"}
+      <DashboardHelp role="admin" />
     {:else}
       <section class="mt-8">
         <div class="flex flex-wrap items-end justify-between gap-4">
