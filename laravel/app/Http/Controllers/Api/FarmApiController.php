@@ -11,6 +11,7 @@ class FarmApiController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('farms'), 403);
         $farms = Farm::where('producer_id', $request->user()->id)
             ->latest()
             ->get();
@@ -25,7 +26,7 @@ class FarmApiController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->role === 'producer', 403, 'Only producers can create farms');
+        abort_unless($user->role === 'producer' && $user->hasPermission('farms'), 403, 'Farm access is restricted for this account');
 
         $data = $request->validate([
             'farm_name' => ['required', 'string', 'max:150'],
@@ -110,8 +111,8 @@ class FarmApiController extends Controller
     private function authorizeFarm(Request $request, Farm $farm): void
     {
         abort_unless(
-            $request->user()->role === 'admin'
-                || $farm->producer_id === $request->user()->id,
+            (in_array($request->user()->role, ['admin', 'administrator'], true) && $request->user()->hasPermission('admin_producers'))
+                || ($farm->producer_id === $request->user()->id && $request->user()->hasPermission('farms')),
             403,
             'You are not authorized to access this farm'
         );

@@ -1,0 +1,9 @@
+{
+    "compilerOptions": {
+        "allowJs": true,
+        "checkJs": false,
+        "moduleResolution": "bundler",
+        "target": "ES2022"
+    },
+    "include": ["resources/js/**/*.js", "resources/js/**/*.svelte", "vite.config.js", "svelte.config.js"]
+}

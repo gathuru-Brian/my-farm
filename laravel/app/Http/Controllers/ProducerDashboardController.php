@@ -13,7 +13,6 @@ use App\Models\ServiceReview;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -27,6 +26,13 @@ class ProducerDashboardController extends Controller
     {
         $producer = $request->user();
         abort_unless($producer->role === 'producer', 403);
+        $access = [
+            'farms' => $producer->hasPermission('farms'),
+            'inventory' => $producer->hasPermission('inventory'),
+            'orders' => $producer->hasPermission('orders'),
+            'messages' => $producer->hasPermission('messages'),
+            'analytics' => $producer->hasPermission('analytics'),
+        ];
 
         $farms = $producer->farms()->withCount('products')->latest()->get()->map(fn (Farm $farm): array => [
             'id' => $farm->id,
@@ -71,11 +77,14 @@ class ProducerDashboardController extends Controller
             ])
             ->values();
 
-        $products = Product::query()
+        $productQuery = fn () => Product::query()
+            ->whereHas('farm', fn ($farmsQuery) => $farmsQuery->where('producer_id', $producer->id));
+        $productPaginator = $productQuery()
             ->with('farm')
-            ->whereHas('farm', fn ($farmsQuery) => $farmsQuery->where('producer_id', $producer->id))
             ->latest()
-            ->get()
+            ->paginate(25, ['*'], 'products_page')
+            ->withQueryString();
+        $products = $productPaginator->getCollection()
             ->map(fn (Product $product): array => [
                 'id' => $product->id,
                 'farm_id' => $product->farm_id,
@@ -95,52 +104,71 @@ class ProducerDashboardController extends Controller
 
         $ordersQuery = fn () => Order::query()
             ->whereHas('items.product.farm', fn ($farmsQuery) => $farmsQuery->where('producer_id', $producer->id));
-
         $totalOrders = $ordersQuery()->count();
         $pendingOrders = $ordersQuery()->where('status', 'pending')->count();
-        $orders = $ordersQuery()
+        $orderPaginator = $ordersQuery()
             ->with(['customer:id,full_name,email', 'items.product.farm'])
             ->latest()
-            ->get();
+            ->paginate(20, ['*'], 'orders_page')
+            ->withQueryString();
+        $visibleOrders = $orderPaginator->getCollection();
 
-        $visibleOrders = $orders->take(100)->values();
-
-        $customerOrders = $orders->reject(fn (Order $order): bool => in_array($order->status, ['cancelled', 'canceled', 'rejected'], true));
-        $customers = $customerOrders
-            ->groupBy('customer_id')
-            ->map(function ($ordersForCustomer) use ($producer): array {
-                $customer = $ordersForCustomer->first()->customer;
-                $producerItemsTotal = fn (Order $order): float => (float) $order->items
-                    ->filter(fn ($item): bool => $item->product?->farm?->producer_id === $producer->id)
-                    ->sum(fn ($item): float => (float) $item->subtotal);
-
-                return [
-                    'id' => $customer?->id,
-                    'name' => $customer?->full_name ?? 'Customer',
-                    'email' => $customer?->email,
-                    'orders' => $ordersForCustomer->count(),
-                    'total_value' => $ordersForCustomer->sum($producerItemsTotal),
-                ];
-            })
-            ->sortByDesc('total_value')
+        $producerOrderItemsQuery = fn () => DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->join('products', 'products.id', '=', 'order_items.product_id')
+            ->join('farms', 'farms.id', '=', 'products.farm_id')
+            ->where('farms.producer_id', $producer->id);
+        $customerOrderItemsQuery = fn () => $producerOrderItemsQuery()
+            ->whereNotIn('orders.status', ['cancelled', 'canceled', 'rejected']);
+        $customerTotalsQuery = $customerOrderItemsQuery()
+            ->join('users', 'users.id', '=', 'orders.customer_id')
+            ->select('users.id', 'users.full_name', 'users.email')
+            ->selectRaw('COUNT(DISTINCT orders.id) as orders, COALESCE(SUM(order_items.subtotal), 0) as total_value')
+            ->groupBy('users.id', 'users.full_name', 'users.email');
+        $customerPaginator = DB::query()
+            ->fromSub($customerTotalsQuery, 'customer_totals')
+            ->orderByDesc('total_value')
+            ->paginate(20, ['*'], 'customers_page')
+            ->withQueryString();
+        $customers = $customerPaginator->getCollection()
+            ->map(fn (object $customer): array => [
+                'id' => $customer->id,
+                'name' => $customer->full_name ?? 'Customer',
+                'email' => $customer->email,
+                'orders' => (int) $customer->orders,
+                'total_value' => (float) $customer->total_value,
+            ])
             ->values();
+        $uniqueCustomers = $customerOrderItemsQuery()->distinct()->count('orders.customer_id');
+        $totalRevenue = (float) $customerOrderItemsQuery()->sum('order_items.subtotal');
 
-        $monthlyOrders = $customerOrders->filter(fn (Order $order): bool => $order->created_at?->isSameMonth(now()) ?? false);
-        $activeProducts = $products->filter(fn (array $product): bool => ! in_array($product['status'], ['inactive', 'disabled', 'deleted'], true));
-        $inventoryValue = $activeProducts->sum(fn (array $product): float => $product['price'] * $product['quantity_remaining']);
-        $revenueFromItems = fn (Order $order): float => (float) $order->items
-            ->filter(fn ($item): bool => $item->product?->farm?->producer_id === $producer->id)
-            ->sum(fn ($item): float => (float) $item->subtotal);
-        $ordersByDate = $customerOrders->groupBy(fn (Order $order): string => $order->created_at?->toDateString() ?? '');
+        $productTotals = $productQuery()
+            ->selectRaw('COUNT(*) as product_count, COALESCE(SUM(quantity_remaining), 0) as inventory')
+            ->first();
+        $activeProductTotals = $productQuery()
+            ->whereNotIn('status', ['inactive', 'disabled', 'deleted'])
+            ->selectRaw('COUNT(*) as active_products, COALESCE(SUM(quantity_sold), 0) as units_sold, COALESCE(SUM(price * quantity_remaining), 0) as inventory_value, COALESCE(SUM(price * quantity_sold), 0) as sold_value')
+            ->first();
+        $monthProducts = $productQuery()->where('created_at', '>=', now()->startOfMonth())->count();
+        $monthlyTotals = $customerOrderItemsQuery()
+            ->where('orders.created_at', '>=', now()->startOfMonth())
+            ->selectRaw('COUNT(DISTINCT orders.id) as order_count, COALESCE(SUM(order_items.subtotal), 0) as revenue')
+            ->first();
+        $salesByDate = $customerOrderItemsQuery()
+            ->where('orders.created_at', '>=', now()->subDays(89)->startOfDay())
+            ->selectRaw('DATE(orders.created_at) as sales_date, COUNT(DISTINCT orders.id) as order_count, COALESCE(SUM(order_items.subtotal), 0) as revenue')
+            ->groupByRaw('DATE(orders.created_at)')
+            ->get()
+            ->keyBy('sales_date');
         $analyticsByDay = collect(range(89, 0))
-            ->map(function (int $daysAgo) use ($ordersByDate, $revenueFromItems): array {
+            ->map(function (int $daysAgo) use ($salesByDate): array {
                 $date = now()->subDays($daysAgo)->toDateString();
-                $dailyOrders = $ordersByDate->get($date, collect());
+                $sales = $salesByDate->get($date);
 
                 return [
                     'date' => $date,
-                    'orders' => $dailyOrders->count(),
-                    'revenue' => $dailyOrders->sum($revenueFromItems),
+                    'orders' => (int) ($sales->order_count ?? 0),
+                    'revenue' => (float) ($sales->revenue ?? 0),
                 ];
             })
             ->values();
@@ -168,45 +196,79 @@ class ProducerDashboardController extends Controller
                 'customer_name' => $order->customer?->full_name,
                 'created_at' => $order->created_at?->toIso8601String(),
                 'items' => $items->map(fn ($item): array => [
+                    'product_id' => $item->product_id,
                     'name' => $item->product?->name ?? 'Product unavailable',
+                    'category' => $item->product?->category,
                     'quantity' => (float) $item->quantity,
                     'unit' => $item->product?->unit,
+                    'price' => (float) $item->unit_price,
                     'subtotal' => (float) $item->subtotal,
+                    'image' => $item->product?->image,
                 ])->values(),
             ];
         })->values();
 
         return Inertia::render('Dashboards/Producer', [
-            'farms' => $farms,
-            'products' => $products,
-            'orders' => $producerOrders,
-            'customers' => $customers,
-            'conversations' => $conversationInbox->handle($producer),
-            'reviews' => $reviews,
-            'analyticsByDay' => $analyticsByDay,
+            'access' => $access,
+            'farms' => $access['farms'] ? $farms : [],
+            'products' => $access['inventory'] ? $products : [],
+            'productPagination' => $access['inventory'] ? [
+                'currentPage' => $productPaginator->currentPage(),
+                'lastPage' => $productPaginator->lastPage(),
+                'perPage' => $productPaginator->perPage(),
+                'firstItem' => $productPaginator->firstItem(),
+                'lastItem' => $productPaginator->lastItem(),
+                'total' => $productPaginator->total(),
+            ] : [],
+            'orders' => $access['orders'] ? $producerOrders : [],
+            'orderPagination' => $access['orders'] ? [
+                'currentPage' => $orderPaginator->currentPage(),
+                'lastPage' => $orderPaginator->lastPage(),
+                'perPage' => $orderPaginator->perPage(),
+                'firstItem' => $orderPaginator->firstItem(),
+                'lastItem' => $orderPaginator->lastItem(),
+                'total' => $orderPaginator->total(),
+            ] : [],
+            'customers' => $access['orders'] ? $customers : [],
+            'customerPagination' => $access['orders'] ? [
+                'currentPage' => $customerPaginator->currentPage(),
+                'lastPage' => $customerPaginator->lastPage(),
+                'perPage' => $customerPaginator->perPage(),
+                'firstItem' => $customerPaginator->firstItem(),
+                'lastItem' => $customerPaginator->lastItem(),
+                'total' => $customerPaginator->total(),
+            ] : [],
+            'conversations' => $access['messages'] ? $conversationInbox->handle($producer) : [],
+            'reviews' => $access['analytics'] ? $reviews : [],
+            'analyticsByDay' => $access['analytics'] ? $analyticsByDay : [],
             'stats' => [
-                'products' => $products->count(),
-                'inventory' => $products->sum('quantity_remaining'),
-                'orders' => $totalOrders,
-                'pending_orders' => $pendingOrders,
-                'inventory_value' => $inventoryValue,
-                'units_sold' => $activeProducts->sum('quantity_sold'),
-                'active_products' => $activeProducts->count(),
-                'revenue' => $customerOrders->sum($revenueFromItems),
-                'unique_customers' => $customers->count(),
-                'average_rating' => round($averageRating, 1),
-                'review_count' => $reviewCount,
-                'sold_value' => $activeProducts->sum(fn (array $product): float => $product['price'] * $product['quantity_sold']),
-                'month_products' => $products->filter(fn (array $product): bool => isset($product['created_at']) && Carbon::parse($product['created_at'])->isSameMonth(now()))->count(),
-                'month_orders' => $monthlyOrders->count(),
-                'month_revenue' => $monthlyOrders->sum($revenueFromItems),
+                'products' => $access['inventory'] ? (int) $productTotals->product_count : null,
+                'inventory' => $access['inventory'] ? (float) $productTotals->inventory : null,
+                'orders' => $access['orders'] ? $totalOrders : null,
+                'pending_orders' => $access['orders'] ? $pendingOrders : null,
+                'low_stock' => $access['inventory'] ? $productQuery()
+                    ->where('status', 'available')
+                    ->where('quantity_remaining', '>', 0)
+                    ->where('quantity_remaining', '<=', 5)
+                    ->count() : null,
+                'inventory_value' => $access['analytics'] ? (float) $activeProductTotals->inventory_value : null,
+                'units_sold' => $access['analytics'] ? (float) $activeProductTotals->units_sold : null,
+                'active_products' => $access['inventory'] ? (int) $activeProductTotals->active_products : null,
+                'revenue' => $access['analytics'] ? $totalRevenue : null,
+                'unique_customers' => $access['analytics'] ? $uniqueCustomers : null,
+                'average_rating' => $access['analytics'] ? round($averageRating, 1) : null,
+                'review_count' => $access['analytics'] ? $reviewCount : null,
+                'sold_value' => $access['analytics'] ? (float) $activeProductTotals->sold_value : null,
+                'month_products' => $access['analytics'] ? $monthProducts : null,
+                'month_orders' => $access['analytics'] ? (int) $monthlyTotals->order_count : null,
+                'month_revenue' => $access['analytics'] ? (float) $monthlyTotals->revenue : null,
             ],
         ]);
     }
 
     public function storeFarm(Request $request): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'farms');
         $data = $request->validate([
             'farm_name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string'],
@@ -229,7 +291,7 @@ class ProducerDashboardController extends Controller
 
     public function updateFarm(Request $request, Farm $farm): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'farms');
         abort_unless($farm->producer_id === $producer->id, 404);
 
         $data = $request->validate([
@@ -254,7 +316,7 @@ class ProducerDashboardController extends Controller
 
     public function destroyFarm(Request $request, Farm $farm): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'farms');
         $images = DB::transaction(function () use ($producer, $farm): array {
             $lockedFarm = Farm::query()->lockForUpdate()->findOrFail($farm->getKey());
             abort_unless($lockedFarm->producer_id === $producer->id, 404);
@@ -283,7 +345,7 @@ class ProducerDashboardController extends Controller
 
     public function storeProduct(Request $request): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'inventory');
         $data = $request->validate([
             'farm_id' => ['required', 'integer', Rule::exists('farms', 'id')],
             'name' => ['required', 'string', 'max:150'],
@@ -299,6 +361,12 @@ class ProducerDashboardController extends Controller
         $imagePath = null;
         if ($request->hasFile('image')) {
             $imagePath = $request->file('image')->store('products', 'public');
+
+            if ($imagePath === false) {
+                return back()->withErrors([
+                    'image' => 'The product photo could not be saved. Check storage availability and try again.',
+                ]);
+            }
         }
 
         $farm->products()->create([
@@ -317,7 +385,7 @@ class ProducerDashboardController extends Controller
 
     public function storeProductsInBulk(Request $request, CreateProductsFromBulk $createProductsFromBulk): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'inventory');
         $data = $request->validate([
             'products' => ['required', 'array', 'min:1', 'max:1500'],
             'products.*' => ['required', 'array:farm_id,name,category,description,price,unit,quantity_posted,image'],
@@ -338,7 +406,7 @@ class ProducerDashboardController extends Controller
 
     public function updateProduct(Request $request, Product $product): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'inventory');
         $data = $request->validate([
             'price' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
             'quantity_posted' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
@@ -381,7 +449,7 @@ class ProducerDashboardController extends Controller
 
     public function destroyProduct(Request $request, Product $product): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'inventory');
         $image = DB::transaction(function () use ($producer, $product): ?string {
             $lockedProduct = Product::query()->lockForUpdate()->findOrFail($product->getKey());
             abort_unless($lockedProduct->farm()->where('producer_id', $producer->id)->exists(), 404);
@@ -407,7 +475,7 @@ class ProducerDashboardController extends Controller
 
     public function updateOrderStatus(Request $request, Order $order, ChangeOrderStatus $changeOrderStatus): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'orders');
         $data = $request->validate([
             'status' => ['sometimes', Rule::in(['confirmed', 'processing', 'ready', 'shipped', 'delivered', 'cancelled'])],
             'delivery_fee' => ['nullable', 'numeric', 'decimal:0,2', 'min:0'],
@@ -463,16 +531,25 @@ class ProducerDashboardController extends Controller
                     ]);
                 }
 
-                $feeChanged = ($lockedOrder->delivery_fee_quoted_at === null) !== ($newFee === null)
-                    || ($newFee !== null && (float) $lockedOrder->delivery_fee !== (float) $newFee);
+                $isQuoted = $lockedOrder->delivery_fee_quoted_at !== null;
+                if ($lockedOrder->delivery_mode === 'pickup') {
+                    $feeChanged = $isQuoted || (float) $lockedOrder->delivery_fee !== 0.0;
+                } elseif ($newFee === null) {
+                    $feeChanged = $isQuoted;
+                } else {
+                    $feeChanged = ! $isQuoted || (float) $lockedOrder->delivery_fee !== (float) $newFee;
+                }
+
                 if ($feeChanged && ($lockedOrder->manual_payment_reference || $lockedOrder->payment_status === 'paid')) {
                     throw ValidationException::withMessages([
                         'delivery_fee' => 'The delivery fee cannot be changed after payment has been submitted or confirmed.',
                     ]);
                 }
 
-                $deliveryFields['delivery_fee_quoted_at'] = $newFee === null ? null : now();
                 if ($feeChanged) {
+                    $deliveryFields['delivery_fee_quoted_at'] = $lockedOrder->delivery_mode === 'pickup' || $newFee === null
+                        ? null
+                        : now();
                     $deliveryFields['delivery_fee_accepted_at'] = null;
                 }
                 $deliveryFields['delivery_fee'] = $newFee ?? 0;
@@ -495,7 +572,7 @@ class ProducerDashboardController extends Controller
 
     public function confirmPayment(Request $request, Order $order): RedirectResponse
     {
-        $producer = $this->activeProducer($request->user());
+        $producer = $this->activeProducer($request->user(), 'orders');
 
         DB::transaction(function () use ($producer, $order): void {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -538,9 +615,9 @@ class ProducerDashboardController extends Controller
         return back()->with('status', 'Payment marked as received.');
     }
 
-    private function activeProducer(User $producer): User
+    private function activeProducer(User $producer, string $permission): User
     {
-        abort_unless($producer->role === 'producer' && $producer->status === 'active', 403);
+        abort_unless($producer->role === 'producer' && $producer->status === 'active' && $producer->hasPermission($permission), 403);
 
         return $producer;
     }

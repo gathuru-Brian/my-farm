@@ -1,6 +1,7 @@
 <script>
   import { router, useForm } from "@inertiajs/svelte";
   import DashboardHelp from "../../components/DashboardHelp.svelte";
+  import DashboardPagination from "../../components/DashboardPagination.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import DashboardWelcome from "../../components/DashboardWelcome.svelte";
   import MessageInbox from "../../components/MessageInbox.svelte";
@@ -9,10 +10,11 @@
   import ProfileForm from "../../components/ProfileForm.svelte";
   import ReportPanel from "../../components/ReportPanel.svelte";
 
-  let { auth, products = [], favoriteProductIds = [], orders = [], producers = [], conversations = [], payments = [], flash } = $props();
+  let { auth, access = {}, products = [], productPagination = {}, marketplaceFilters = {}, favoriteProductIds = [], orders = [], orderPagination = {}, orderStats = {}, producers = [], conversations = [], payments = [], flash } = $props();
   let activeView = $state("marketplace");
   let savedProductIds = $state(new Set());
   let favoriteRequests = $state({});
+  let cartProductDetails = $state({});
   let selectedCategory = $state("all");
   let selectedFarm = $state("all");
   let priceRange = $state("all");
@@ -54,20 +56,20 @@
   let selectedProduct = $state(null);
   let productDialog = $state(null);
   let productTrigger = $state(null);
-  let cartItems = $derived(products
-    .filter((product) => Number(cart[product.id] ?? 0) > 0)
-    .map((product) => ({ ...product, quantity: Number(cart[product.id]) })));
+  let cartItems = $derived(Object.entries(cart)
+    .filter(([productId, quantity]) => Number(quantity) > 0 && cartProductDetails[productId])
+    .map(([productId, quantity]) => ({ ...cartProductDetails[productId], quantity: Number(quantity) })));
   let cartTotal = $derived(cartItems.reduce((total, item) => total + item.price * item.quantity, 0));
-  let categories = $derived([...new Set(products.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)));
+  let categories = $derived(marketplaceFilters.categories ?? [...new Set(products.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)));
   let visibleCategories = $derived(categories.slice(0, 5));
   let moreCategories = $derived(categories.slice(5));
-  let farms = $derived(
+  let farms = $derived(marketplaceFilters.farms ??
     [...new Map(products
       .filter((product) => product.farm_id)
       .map((product) => [String(product.farm_id), { id: String(product.farm_id), name: product.farm_name ?? "Local farm" }]))
       .values()]
-      .sort((a, b) => a.name.localeCompare(b.name))
-  );
+        .sort((a, b) => a.name.localeCompare(b.name))
+      );
   let filteredProducts = $derived.by(() => {
     const search = productSearch.trim().toLowerCase();
     const matchingProducts = products.filter((product) => {
@@ -101,8 +103,8 @@
   });
 
   // Small insights from data the page already receives
-  let activeOrders = $derived(orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length);
-  let totalSpent = $derived(orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Number(o.total_amount || 0), 0));
+  let activeOrders = $derived(orderStats.active ?? orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length);
+  let totalSpent = $derived(orderStats.total_spent ?? orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Number(o.total_amount || 0), 0));
   let unreadMessages = $derived(conversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0));
   let notifications = $derived([
     ...orders.filter((order) => order.delivery_fee_quoted_at && !order.delivery_fee_accepted_at && order.status !== "cancelled").slice(0, 3).map((order) => ({
@@ -143,12 +145,18 @@
   let tabs = $derived([
     { view: "marketplace", label: "Marketplace", icon: "▦", badge: cartItems.length || null },
     { view: "saved", label: "Saved", icon: "♡", count: savedProductIds.size },
-    { view: "orders", label: "My orders", icon: "📦", count: orders.length },
+    { view: "orders", label: "My orders", icon: "📦", count: orderPagination.total ?? orders.length },
     { view: "reports", label: "Reports", icon: "▤" },
     { view: "messages", label: "Messages", icon: "✉", count: unreadMessages || undefined },
     { view: "profile", label: "Account", icon: "♙" },
     { view: "help", label: "Help & guides", icon: "?" },
-  ]);
+  ].filter((tab) => {
+    if (["marketplace", "orders", "profile", "help"].includes(tab.view)) return true;
+    if (tab.view === "saved") return access.favorites;
+    if (tab.view === "messages") return access.messages;
+    if (tab.view === "reports") return access.payments;
+    return true;
+  }));
 
   function resetFilters() {
     selectedCategory = "all";
@@ -182,7 +190,14 @@
 
   function addToCart(product) {
     const current = Number(cart[product.id] ?? 0);
+    cartProductDetails[product.id] = product;
     cart[product.id] = Math.min(current + 1, product.quantity_remaining);
+  }
+
+  function visitPage(pageKey, page, only) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(pageKey, String(page));
+    router.get(url.toString(), {}, { only, preserveScroll: true, preserveState: true, replace: true });
   }
 
   function closeProductDetails() {
@@ -210,6 +225,7 @@
       delete cart[product.id];
       return;
     }
+    cartProductDetails[product.id] = product;
     cart[product.id] = Math.min(quantity, product.quantity_remaining);
   }
 
@@ -219,6 +235,7 @@
       preserveScroll: true,
       onSuccess: () => {
         cart = {};
+        cartProductDetails = {};
         orderForm.resetAndClearErrors();
         activeView = "orders";
       },
@@ -275,13 +292,18 @@
 
   let checkingPayments = $state({});
   let retryingPayments = $state({});
+  let paymentErrors = $state({});
 
   function queryMpesaPayment(payment) {
     if (checkingPayments[payment.id]) return;
     checkingPayments[payment.id] = true;
+    delete paymentErrors[payment.id];
     router.post(`/dashboard/payments/${payment.id}/mpesa/query`, {}, {
       preserveScroll: true,
       preserveState: true,
+      onError: (errors) => {
+        paymentErrors[payment.id] = Object.values(errors).find(Boolean) ?? "Payment status could not be checked. Please try again shortly.";
+      },
       onFinish: () => { delete checkingPayments[payment.id]; },
     });
   }
@@ -289,8 +311,12 @@
   function retryMpesaPayment(payment) {
     if (retryingPayments[payment.id]) return;
     retryingPayments[payment.id] = true;
+    delete paymentErrors[payment.id];
     router.post(`/dashboard/payments/${payment.id}/mpesa/retry`, { phone: payment.phone }, {
       preserveScroll: true,
+      onError: (errors) => {
+        paymentErrors[payment.id] = Object.values(errors).find(Boolean) ?? "M-Pesa could not start this payment. Please try again.";
+      },
       onFinish: () => { delete retryingPayments[payment.id]; },
     });
   }
@@ -326,7 +352,7 @@
           </div>
           <button type="button" class="col-span-2 rounded-2xl border border-white/15 bg-white/[0.09] px-3.5 py-3 text-left backdrop-blur transition hover:bg-white/[0.15] sm:col-span-1" onclick={() => (activeView = "marketplace")}>
             <span class="block text-[11px] font-semibold uppercase tracking-wide text-green-50/70">Products</span>
-            <span class="mt-1 block text-xl font-extrabold tabular-nums">{products.length}</span>
+            <span class="mt-1 block text-xl font-extrabold tabular-nums">{productPagination.total ?? products.length}</span>
           </button>
         </div>
       {/snippet}
@@ -357,7 +383,7 @@
                   <p class="text-xs font-bold uppercase tracking-[0.14em] text-[#568268]">{activeView === "saved" ? "Your collection" : "Marketplace"}</p>
                   <h2 class="mt-1 text-xl font-extrabold tracking-tight text-[#173f32] sm:text-2xl">{activeView === "saved" ? "Saved products" : "Shop fresh from local farms"}</h2>
                 </div>
-                <p class="text-sm text-slate-500">{products.length} fresh product{products.length === 1 ? "" : "s"}</p>
+                <p class="text-sm text-slate-500">{productPagination.total ?? products.length} fresh products</p>
               </div>
 
               <div class="mt-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Filter by category">
@@ -422,13 +448,13 @@
                 <input bind:value={productSearch} type="search" aria-label="Search products, farms, or categories" placeholder="Search fresh produce, farms, or categories" class={`${field} py-3 pl-11`} />
               </div>
               <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
-                <p aria-live="polite">Showing {filteredProducts.length} of {products.length} products</p>
+                <p aria-live="polite">Showing {filteredProducts.length} matching products on this page; {productPagination.total ?? products.length} total</p>
                 {#if selectedCategory !== "all" || selectedFarm !== "all" || priceRange !== "all" || availability !== "all" || sortBy !== "popular" || productSearch}
                   <button type="button" class="font-semibold text-[#176b4a] hover:underline" onclick={resetFilters}>Clear filters</button>
                 {/if}
               </div>
 
-          {#if products.length === 0}
+          {#if (productPagination.total ?? products.length) === 0}
             <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center">
               <p class="font-semibold">No products are available right now.</p>
               <p class="mt-2 text-sm text-slate-600">Please check back soon.</p>
@@ -486,6 +512,12 @@
               {/each}
             </div>
           {/if}
+          <DashboardPagination
+            pagination={productPagination}
+            pageKey="products_page"
+            label="Marketplace products"
+            only={["products", "productPagination"]}
+          />
         </div>
 
         <!-- Basket -->
@@ -570,7 +602,7 @@
       <section class="mt-8" aria-labelledby="orders-title">
         <h2 id="orders-title" class="text-2xl font-bold tracking-tight">Your orders</h2>
         <p class="mt-1 text-sm text-slate-500">Track every order from the farm to your door.</p>
-        {#if orders.length === 0}
+        {#if (orderPagination.total ?? orders.length) === 0}
           <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center">
             <p class="font-semibold">You have not placed an order yet.</p>
             <button type="button" class={`${btnPrimary} mt-5`} onclick={() => (activeView = "marketplace")}>Browse the marketplace</button>
@@ -583,6 +615,7 @@
                   <div>
                     <p class="text-sm font-bold text-amber-950">M-Pesa payment: {payment.status}</p>
                     <p class="mt-0.5 text-xs text-amber-900/70">{payment.result_description ?? "Waiting for confirmation"} · {currency.format(payment.amount)}</p>
+                    {#if paymentErrors[payment.id]}<p class="mt-2 text-sm font-semibold text-red-800" role="alert">{paymentErrors[payment.id]}</p>{/if}
                   </div>
                   {#if payment.status === "failed"}
                     <button type="button" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-950 disabled:cursor-wait disabled:opacity-60" disabled={retryingPayments[payment.id]} onclick={() => retryMpesaPayment(payment)}>{retryingPayments[payment.id] ? "Retrying…" : "Retry payment"}</button>
@@ -725,6 +758,12 @@
               </article>
             {/each}
           </div>
+          <DashboardPagination
+            pagination={orderPagination}
+            pageKey="orders_page"
+            label="Order history"
+            only={["orders", "orderPagination"]}
+          />
         {/if}
       </section>
     {:else if activeView === "reports"}

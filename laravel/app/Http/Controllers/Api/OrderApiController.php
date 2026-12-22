@@ -14,7 +14,7 @@ class OrderApiController extends Controller
 {
     public function store(Request $request, PlaceOrder $placeOrder): JsonResponse
     {
-        abort_unless($request->user()->role === 'customer', 403, 'Only customers can create orders');
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('ordering'), 403, 'Ordering is restricted for this account');
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
@@ -66,7 +66,7 @@ class OrderApiController extends Controller
 
     public function producerOrders(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'producer', 403, 'Only producers can access sales orders');
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('orders'), 403, 'Order access is restricted for this account');
 
         $orders = Order::with('items.product.farm')
             ->whereHas('items.product.farm', fn ($farms) => $farms->where('producer_id', $request->user()->id))
@@ -80,9 +80,9 @@ class OrderApiController extends Controller
     {
         $user = $request->user();
         $allowed = match ($user->role) {
-            'customer' => $order->customer_id === $user->id,
-            'producer' => $this->producerOwnsOrder($user->id, $order),
-            'admin', 'administrator' => true,
+            'customer' => $user->hasPermission('payments') && $order->customer_id === $user->id,
+            'producer' => $user->hasPermission('orders') && $this->producerOwnsOrder($user->id, $order),
+            'admin', 'administrator' => $user->hasPermission('admin_orders'),
             default => false,
         };
 
@@ -93,6 +93,11 @@ class OrderApiController extends Controller
 
     public function updateStatus(Request $request, Order $order, ChangeOrderStatus $changeOrderStatus): JsonResponse
     {
+        $user = $request->user();
+        $canUpdateOrders = $user->role === 'producer'
+            ? $user->hasPermission('orders')
+            : (in_array($user->role, ['admin', 'administrator'], true) && $user->hasPermission('admin_orders'));
+        abort_unless($canUpdateOrders, 403, 'Order access is restricted for this account');
         $data = $request->validate([
             'status' => ['required', Rule::in([
                 'confirmed', 'processing', 'ready', 'shipped', 'delivered', 'cancelled',

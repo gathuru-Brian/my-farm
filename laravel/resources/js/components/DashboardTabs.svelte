@@ -19,16 +19,16 @@
       focus: "focus-visible:outline-[#4CAF50]",
     },
     producer: {
-      active: "bg-[#a84c2d] text-white shadow-sm",
+      active: "bg-[#176b3b] text-white shadow-sm",
       activeIcon: "bg-white/10",
-      idleIcon: "bg-[#fbefe9] text-[#9b482c]",
-      focus: "focus-visible:outline-[#c46a45]",
+      idleIcon: "bg-[#eaf3e6] text-[#176b3b]",
+      focus: "focus-visible:outline-[#438150]",
     },
     admin: {
-      active: "bg-[#334155] text-white shadow-sm",
+      active: "bg-[#176b3b] text-white shadow-sm",
       activeIcon: "bg-white/10",
-      idleIcon: "bg-[#eef2f6] text-[#475569]",
-      focus: "focus-visible:outline-[#64748b]",
+      idleIcon: "bg-[#eaf3e6] text-[#176b3b]",
+      focus: "focus-visible:outline-[#438150]",
     },
   };
   let theme = $derived(accentStyles[accent] ?? accentStyles.customer);

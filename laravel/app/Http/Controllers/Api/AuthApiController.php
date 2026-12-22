@@ -24,6 +24,8 @@ class AuthApiController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['nullable', Rule::in(['customer', 'producer'])],
+            'accepted_terms' => ['accepted'],
+            'terms_version' => ['required', Rule::in([config('terms.version')])],
         ]);
 
         $role = $data['role'] ?? 'customer';
@@ -34,6 +36,8 @@ class AuthApiController extends Controller
             'password_hash' => Hash::make($data['password']),
             'role' => $role,
             'status' => $role === 'producer' ? 'pending' : 'active',
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => $data['terms_version'],
         ]);
 
         $token = $user->status === 'active'
@@ -58,6 +62,8 @@ class AuthApiController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            'accepted_terms' => ['accepted'],
+            'terms_version' => ['required', Rule::in([config('terms.version')])],
         ]);
 
         $user = User::where('email', strtolower(trim($data['email'])))->first();
@@ -75,6 +81,11 @@ class AuthApiController extends Controller
                 'message' => 'This account is not active.',
             ], 403);
         }
+
+        $user->forceFill([
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => $data['terms_version'],
+        ])->save();
 
         $token = $user->createToken(
             'modern-farms',

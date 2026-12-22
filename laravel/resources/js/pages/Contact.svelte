@@ -43,10 +43,10 @@
     <section class="mx-auto grid max-w-7xl gap-8 px-5 py-14 lg:grid-cols-[1.4fr_1fr] lg:px-8 lg:py-20">
       <div class="rounded-3xl border border-[#e1e9de] bg-white p-6 sm:p-10">
         {#if sent}
-          <div class="py-10 text-center" role="status">
+          <div class={`py-10 text-center ${flash?.warning ? "text-amber-950" : ""}`} role={flash?.warning ? "alert" : "status"}>
             <span class="mx-auto grid size-14 place-items-center rounded-full bg-[#edf5e7] text-2xl" aria-hidden="true">✓</span>
-            <h2 class="mt-5 text-2xl font-bold">Message received</h2>
-            <p class="mt-2 text-slate-600">{flash?.status ?? "Thanks for reaching out. We'll reply by email within one working day."}</p>
+            <h2 class="mt-5 text-2xl font-bold">{flash?.warning ? "Message saved" : "Message received"}</h2>
+            <p class="mt-2 text-slate-600">{flash?.warning ?? flash?.status ?? "Thanks for reaching out. We'll reply by email within one working day."}</p>
             <button class="mt-6 font-bold text-[#28623a] hover:underline" onclick={() => (sent = false)}>Send another message</button>
           </div>
         {:else}

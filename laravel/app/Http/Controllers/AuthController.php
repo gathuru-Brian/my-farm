@@ -15,12 +15,16 @@ class AuthController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            'termsVersion' => config('terms.version'),
+        ]);
     }
 
     public function register(): Response
     {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'termsVersion' => config('terms.version'),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -31,6 +35,9 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            'role' => ['nullable', Rule::in(['customer', 'producer', 'admin'])],
+            'accepted_terms' => ['accepted'],
+            'terms_version' => ['required', Rule::in([config('terms.version')])],
         ]);
 
         $user = User::where('email', $credentials['email'])->first();
@@ -41,7 +48,10 @@ class AuthController extends Controller
                 ->onlyInput('email');
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::attempt([
+            'email' => $credentials['email'],
+            'password' => $credentials['password'],
+        ], $request->boolean('remember'))) {
             return back()
                 ->withErrors(['email' => 'Invalid email or password.'])
                 ->onlyInput('email');
@@ -50,6 +60,21 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         $authenticatedUser = $request->user();
+
+        $selectedRoleMatches = $credentials['role'] === 'admin'
+            ? in_array($authenticatedUser->role, ['admin', 'administrator'], true)
+            : $authenticatedUser->role === $credentials['role'];
+
+        if (! empty($credentials['role']) && ! $selectedRoleMatches) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()
+                ->withErrors(['role' => 'This account does not match the selected workspace.'])
+                ->onlyInput('email');
+        }
+
         $isPendingProducer = $authenticatedUser->role === 'producer'
             && $authenticatedUser->status === 'pending';
 
@@ -62,6 +87,11 @@ class AuthController extends Controller
                 ->withErrors(['email' => 'This account is not active.'])
                 ->onlyInput('email');
         }
+
+        $authenticatedUser->forceFill([
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => $credentials['terms_version'],
+        ])->save();
 
         return to_route('dashboard');
     }
@@ -78,6 +108,8 @@ class AuthController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['required', Rule::in(['customer', 'producer'])],
+            'accepted_terms' => ['accepted'],
+            'terms_version' => ['required', Rule::in([config('terms.version')])],
         ]);
 
         $user = User::create([
@@ -87,6 +119,8 @@ class AuthController extends Controller
             'password_hash' => Hash::make($data['password']),
             'role' => $data['role'],
             'status' => $data['role'] === 'producer' ? 'pending' : 'active',
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => $data['terms_version'],
         ]);
 
         Auth::login($user);

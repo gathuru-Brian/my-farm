@@ -25,11 +25,19 @@ class User extends Authenticatable
         'password_hash',
         'role',
         'status',
+        'permissions',
+        'is_super_admin',
+        'terms_accepted_at',
+        'terms_accepted_version',
+        'permissions',
+        'is_super_admin',
     ];
 
     protected $hidden = [
         'password_hash',
         'remember_token',
+        'terms_accepted_at',
+        'terms_accepted_version',
     ];
 
     protected function casts(): array
@@ -38,7 +46,35 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password_hash' => 'hashed',
             'email' => 'string',
+            'terms_accepted_at' => 'datetime',
+            'permissions' => 'array',
+            'is_super_admin' => 'boolean',
         ];
+    }
+
+    /** @var array<string, list<string>> */
+    public const DEFAULT_PERMISSIONS = [
+        'producer' => ['farms', 'inventory', 'orders', 'messages', 'analytics'],
+        'customer' => ['ordering', 'reviews', 'favorites', 'messages', 'payments'],
+    ];
+
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->is_super_admin || $this->role === 'administrator') {
+            return true;
+        }
+
+        $permissions = $this->permissions ?? [];
+
+        if (array_key_exists($permission, $permissions)) {
+            return (bool) $permissions[$permission];
+        }
+
+        if ($this->role === 'admin') {
+            return false;
+        }
+
+        return in_array($permission, self::DEFAULT_PERMISSIONS[$this->role] ?? [], true);
     }
 
     public function getAuthPasswordName(): string

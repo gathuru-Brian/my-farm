@@ -295,6 +295,55 @@ class ProfileAndOrderExportsTest extends TestCase
         Storage::disk('public')->assertExists($user->profile_photo_path);
     }
 
+    public function test_profile_photo_storage_failure_is_reported_without_updating_the_profile(): void
+    {
+        $user = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $originalName = $user->full_name;
+        $photo = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rN8AAAAASUVORK5CYII=',
+            true,
+        );
+        $filesystem = \Mockery::mock();
+        $filesystem->shouldReceive('putFileAs')->once()->andReturn(false);
+        Storage::shouldReceive('disk')->once()->with('public')->andReturn($filesystem);
+
+        $this->actingAs($user)->put('/dashboard/profile', [
+            'full_name' => 'Updated Name',
+            'profile_photo' => UploadedFile::fake()->createWithContent('profile.png', $photo),
+        ])->assertSessionHasErrors([
+            'profile_photo' => 'The photo could not be saved. Check storage availability and try again.',
+        ]);
+
+        $this->assertSame($originalName, $user->fresh()->full_name);
+        $this->assertNull($user->fresh()->profile_photo_path);
+    }
+
+    public function test_product_photo_storage_failure_is_reported_without_creating_a_listing(): void
+    {
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $farm = $producer->farms()->create(['farm_name' => 'Upload Farm', 'status' => 'active']);
+        $photo = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rN8AAAAASUVORK5CYII=',
+            true,
+        );
+        $filesystem = \Mockery::mock();
+        $filesystem->shouldReceive('putFileAs')->once()->andReturn(false);
+        Storage::shouldReceive('disk')->once()->with('public')->andReturn($filesystem);
+
+        $this->actingAs($producer)->post('/dashboard/products', [
+            'farm_id' => $farm->id,
+            'name' => 'Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 80,
+            'quantity_posted' => 5,
+            'image' => UploadedFile::fake()->createWithContent('tomatoes.png', $photo),
+        ])->assertSessionHasErrors([
+            'image' => 'The product photo could not be saved. Check storage availability and try again.',
+        ]);
+
+        $this->assertDatabaseMissing('products', ['farm_id' => $farm->id, 'name' => 'Tomatoes']);
+    }
+
     public function test_username_uniqueness_is_case_insensitive_after_normalization(): void
     {
         $owner = User::factory()->create(['username' => 'greengrower']);
@@ -411,6 +460,20 @@ class ProfileAndOrderExportsTest extends TestCase
             ->post("/dashboard/orders/{$order->id}/status", ['delivery_fee' => '80'])
             ->assertSessionHasErrors('delivery_fee');
         $this->assertSame(75.0, (float) $order->fresh()->delivery_fee);
+
+        $acceptedAt = $order->fresh()->delivery_fee_accepted_at;
+        $quotedAt = $order->fresh()->delivery_fee_quoted_at;
+        $this->actingAs($producer)
+            ->post("/dashboard/orders/{$order->id}/status", [
+                'delivery_fee' => '75',
+                'courier_name' => 'Swift Courier',
+                'tracking_number' => 'TRACK-123',
+            ])
+            ->assertRedirect();
+        $this->assertEquals($quotedAt, $order->fresh()->delivery_fee_quoted_at);
+        $this->assertEquals($acceptedAt, $order->fresh()->delivery_fee_accepted_at);
+        $this->assertSame('Swift Courier', $order->fresh()->courier_name);
+        $this->assertSame('TRACK-123', $order->fresh()->tracking_number);
 
         $this->actingAs($producer)->post("/dashboard/orders/{$order->id}/payment-confirmation")
             ->assertRedirect();

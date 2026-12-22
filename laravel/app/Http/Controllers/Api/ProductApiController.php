@@ -6,6 +6,7 @@ use App\Actions\CreateProductsFromBulk;
 use App\Http\Controllers\Controller;
 use App\Models\Farm;
 use App\Models\Product;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,52 +14,58 @@ use Illuminate\Validation\ValidationException;
 
 class ProductApiController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $products = Product::with(['farm.producer'])
+        $paginator = Product::with(['farm.producer'])
             ->where('status', 'available')
             ->where('quantity_remaining', '>', 0)
             ->whereHas('farm', fn ($farms) => $farms
                 ->where('status', 'active')
                 ->whereHas('producer', fn ($producers) => $producers->where('status', 'active')))
             ->latest()
-            ->get()
+            ->paginate(24)
+            ->withQueryString();
+        $products = $paginator->getCollection()
             ->map(fn (Product $product) => $this->serialize($product));
 
         return response()->json([
             'success' => true,
-            'count' => $products->count(),
+            'count' => $paginator->total(),
+            'pagination' => $this->paginationData($paginator),
             'products' => $products,
         ]);
     }
 
     public function mine(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'producer', 403, 'Only producers can view their products');
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403, 'Inventory access is restricted for this account');
 
-        $products = Product::with(['farm.producer'])
+        $paginator = Product::with(['farm.producer'])
             ->whereHas('farm', fn ($query) => $query->where('producer_id', $request->user()->id))
             ->latest()
-            ->get()
+            ->paginate(25)
+            ->withQueryString();
+        $products = $paginator->getCollection()
             ->map(fn (Product $product) => $this->serialize($product));
 
         return response()->json([
             'success' => true,
-            'count' => $products->count(),
+            'count' => $paginator->total(),
+            'pagination' => $this->paginationData($paginator),
             'products' => $products,
         ]);
     }
 
     public function inventory(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'producer', 403, 'Only producers can view inventory');
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403, 'Inventory access is restricted for this account');
 
         return $this->mine($request);
     }
 
     public function store(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'producer', 403, 'Only producers can add products');
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403, 'Inventory access is restricted for this account');
         $data = $this->validatedProduct($request);
         $farm = Farm::whereKey($data['farm_id'])
             ->where('producer_id', $request->user()->id)
@@ -82,7 +89,7 @@ class ProductApiController extends Controller
 
     public function bulk(Request $request, CreateProductsFromBulk $createProductsFromBulk): JsonResponse
     {
-        abort_unless($request->user()->role === 'producer', 403, 'Only producers can add products');
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403, 'Inventory access is restricted for this account');
         $data = $request->validate([
             'products' => ['required', 'array', 'min:1', 'max:1500'],
             'products.*' => ['required', 'array:farm_id,name,category,description,price,unit,quantity_posted,image'],
@@ -125,6 +132,7 @@ class ProductApiController extends Controller
 
     public function update(Request $request, Product $product): JsonResponse
     {
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403);
         $this->authorizeProduct($request, $product);
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:150'],
@@ -184,6 +192,7 @@ class ProductApiController extends Controller
 
     public function destroy(Request $request, Product $product): JsonResponse
     {
+        abort_unless($request->user()->role === 'producer' && $request->user()->hasPermission('inventory'), 403);
         $this->authorizeProduct($request, $product);
 
         if ($product->orderItems()->exists()) {
@@ -196,6 +205,16 @@ class ProductApiController extends Controller
         $product->delete();
 
         return response()->json(['success' => true, 'message' => 'Product deleted successfully']);
+    }
+
+    private function paginationData(LengthAwarePaginator $paginator): array
+    {
+        return [
+            'current_page' => $paginator->currentPage(),
+            'last_page' => $paginator->lastPage(),
+            'per_page' => $paginator->perPage(),
+            'total' => $paginator->total(),
+        ];
     }
 
     private function validatedProduct(Request $request): array
@@ -215,8 +234,8 @@ class ProductApiController extends Controller
     private function authorizeProduct(Request $request, Product $product): void
     {
         abort_unless(
-            $request->user()->role === 'admin'
-                || $product->farm()->where('producer_id', $request->user()->id)->exists(),
+            (in_array($request->user()->role, ['admin', 'administrator'], true) && $request->user()->hasPermission('admin_products'))
+                || ($product->farm()->where('producer_id', $request->user()->id)->exists() && $request->user()->hasPermission('inventory')),
             403,
             'You are not authorized to manage this product'
         );
@@ -230,7 +249,7 @@ class ProductApiController extends Controller
         return [
             ...$product->toArray(),
             'farm_name' => $farm?->farm_name,
-            'producer' => $producer?->only(['id', 'full_name', 'email']),
+            'producer' => $producer?->only(['id', 'full_name']),
         ];
     }
 }

@@ -55,9 +55,22 @@ Route::get('/', function () {
 
     return Inertia::render('LandingPage', [
         'stats' => [
-            'farmers' => User::query()->where('role', 'producer')->where('status', 'active')->count(),
-            'products' => Product::query()->where('status', 'available')->where('quantity_remaining', '>', 0)->count(),
-            'farms' => Farm::query()->where('status', 'active')->count(),
+            'farmers' => User::query()
+                ->where('role', 'producer')
+                ->where('status', 'active')
+                ->whereHas('farms', fn ($farms) => $farms->where('status', 'active'))
+                ->count(),
+            'products' => Product::query()
+                ->where('status', 'available')
+                ->where('quantity_remaining', '>', 0)
+                ->whereHas('farm', fn ($farms) => $farms
+                    ->where('status', 'active')
+                    ->whereHas('producer', fn ($producers) => $producers->where('status', 'active')))
+                ->count(),
+            'farms' => Farm::query()
+                ->where('status', 'active')
+                ->whereHas('producer', fn ($producers) => $producers->where('status', 'active'))
+                ->count(),
         ],
         'featured' => $featured,
     ]);
@@ -230,6 +243,9 @@ Route::middleware(['auth', 'account.usable'])->prefix('dashboard')->name('dashbo
     Route::post('/favorites/{product}', [CustomerDashboardController::class, 'addFavorite'])->name('favorites.store');
     Route::delete('/favorites/{product}', [CustomerDashboardController::class, 'removeFavorite'])->name('favorites.destroy');
     Route::post('/admin/producers', [AdminDashboardController::class, 'inviteProducer'])->name('admin.producers.store');
+    Route::post('/admin/sub-admins', [AdminDashboardController::class, 'inviteSubAdmin'])->name('admin.sub-admins.store');
+    Route::put('/admin/accounts/{account}/permissions', [AdminDashboardController::class, 'updateUserPermissions'])->name('admin.accounts.permissions');
+    Route::put('/admin/accounts/{account}/status', [AdminDashboardController::class, 'updateUserStatus'])->name('admin.accounts.status');
     Route::post('/admin/producers/{producer}/invitation', [AdminDashboardController::class, 'resendProducerInvitation'])->name('admin.producers.invitation');
     Route::put('/admin/producers/{producer}/status', [AdminDashboardController::class, 'updateProducerStatus'])->name('admin.producers.status');
     Route::put('/admin/products/{product}/status', [AdminDashboardController::class, 'updateProductStatus'])->name('admin.products.status');

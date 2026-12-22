@@ -2,8 +2,39 @@
   import { Link, useForm } from "@inertiajs/svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
 
-  let { flash = {} } = $props();
-  let form = useForm({ email: "", password: "", remember: true });
+  let { flash = {}, termsVersion = "" } = $props();
+  let selectedRole = $state(null);
+  let form = useForm({ email: "", password: "", remember: true, role: "", accepted_terms: false, terms_version: "" });
+
+  $effect(() => {
+    form.terms_version = termsVersion;
+  });
+
+  const roleInfo = {
+    customer: {
+      eyebrow: "Customer marketplace",
+      title: "Shop fresh from local farms",
+      description: "Discover farm listings, place orders, track delivery, and keep all your purchases in one place.",
+      highlight: "Browse produce, manage favourites, review orders",
+    },
+    producer: {
+      eyebrow: "Producer workspace",
+      title: "Grow and manage your farm",
+      description: "Create farm profiles, update inventory, fulfil orders, receive payments, and follow sales performance.",
+      highlight: "Manage farms, inventory, customers and analytics",
+    },
+    admin: {
+      eyebrow: "Administration workspace",
+      title: "Sign in as an administrator",
+      description: "Review producer applications, manage marketplace listings, and oversee platform activity.",
+      highlight: "Manage approvals, listings and marketplace operations",
+    },
+  };
+
+  function chooseRole(role) {
+    selectedRole = role;
+    form.role = role;
+  }
 
   function submit(event) {
     event.preventDefault();
@@ -27,6 +58,26 @@
       <div class="h-1.5 w-full bg-gradient-to-r from-[#1b5d3a] via-[#2d7a4f] to-[#438150]"></div>
 
       <div class="p-8 sm:p-10">
+        {#if !selectedRole}
+          <div>
+            <p class="inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#3d6b45]"><span aria-hidden="true" class="text-[#438150]">✦</span> Sign in</p>
+            <h1 class="mt-3 text-[1.75rem] font-bold tracking-tight text-[#14261b] sm:text-[1.875rem]">Choose your workspace</h1>
+            <p class="mt-2 text-[15px] leading-relaxed text-slate-600">Select how you use Modern Farms, then enter your account details.</p>
+
+            <div class="mt-7 grid gap-3 sm:grid-cols-2">
+              {#each [{ value: "customer", icon: "⌑", label: "Customer", copy: "Shop, order and track produce" }, { value: "producer", icon: "⌂", label: "Producer", copy: "Manage farms, stock and orders" }, { value: "admin", icon: "⚙", label: "Admin", copy: "Review and manage the platform" }] as option}
+                <button type="button" onclick={() => chooseRole(option.value)} class="group rounded-2xl border border-[#dfe8d9] bg-[#fbfcf9] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#76a27f] hover:bg-[#f4f8ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b5d3a]">
+                  <span class="grid size-11 place-items-center rounded-xl bg-[#e7f1df] text-xl text-[#176b3b]" aria-hidden="true">{option.icon}</span>
+                  <span class="mt-4 block text-base font-extrabold text-[#173f2a]">{option.label}</span>
+                  <span class="mt-1 block text-sm leading-5 text-slate-500">{option.copy}</span>
+                  <span class="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#176b3b]">Continue <span aria-hidden="true">→</span></span>
+                </button>
+              {/each}
+            </div>
+
+            <p class="mt-8 border-t border-[#e8eee3] pt-6 text-center text-sm text-slate-600">New to Modern Farms? <Link href="/register" class="font-semibold text-[#176b3b] hover:underline">Create an account</Link></p>
+          </div>
+        {:else}
         <!-- Header -->
         <div class="space-y-3">
           <p
@@ -37,13 +88,16 @@
             Welcome back
           </p>
 
+          <button type="button" onclick={() => { selectedRole = null; form.role = ""; }} class="text-sm font-bold text-[#176b3b] hover:underline">← Change workspace</button>
           <h1 class="text-[1.75rem] font-bold tracking-tight text-[#14261b] sm:text-[1.875rem]">
-            Sign in to Modern Farms
+            {roleInfo[selectedRole].title}
           </h1>
 
           <p class="text-[15px] leading-relaxed text-slate-600">
-            Access your marketplace account and continue where you left off.
+            {roleInfo[selectedRole].description}
           </p>
+          <p class="rounded-xl bg-[#f7f9f3] px-3 py-2 text-xs font-semibold text-slate-600">{roleInfo[selectedRole].eyebrow}: {roleInfo[selectedRole].highlight}</p>
+          {#if form.errors.role}<p class="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{form.errors.role}</p>{/if}
         </div>
 
         <!-- Flash / Status -->
@@ -147,6 +201,25 @@
             </Link>
           </div>
 
+          <div class="space-y-2">
+            <label for="accepted_terms" class="flex items-start gap-3 text-sm leading-6 text-slate-600">
+              <input
+                id="accepted_terms"
+                type="checkbox"
+                bind:checked={form.accepted_terms}
+                required
+                aria-invalid={form.errors.accepted_terms ? "true" : undefined}
+                aria-describedby={form.errors.accepted_terms ? "terms-error" : undefined}
+                class="mt-1 size-4 shrink-0 rounded border-[#c5d4c2] accent-[#1b5d3a] focus:ring-2 focus:ring-[#1b5d3a]/30"
+              />
+              <span>I have read and agree to the <a href="/policies" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#176b3b] underline underline-offset-2">Terms and Conditions</a> and acknowledge the privacy summary.</span>
+            </label>
+            {#if form.errors.accepted_terms || form.errors.terms_version}
+              <p id="terms-error" class="text-sm text-red-700" role="alert">{form.errors.accepted_terms ?? form.errors.terms_version}</p>
+            {/if}
+            <input type="hidden" bind:value={form.terms_version} />
+          </div>
+
           <!-- Submit -->
           <button
             type="submit"
@@ -182,6 +255,7 @@
             Create one
           </Link>
         </p>
+        {/if}
       </div>
     </div>
   </section>

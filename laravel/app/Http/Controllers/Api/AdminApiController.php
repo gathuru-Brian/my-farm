@@ -15,7 +15,7 @@ class AdminApiController extends Controller
 {
     public function stats(Request $request): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        abort_unless($request->user()->is_super_admin, 403, 'Primary administrator access required');
 
         return response()->json([
             'success' => true,
@@ -39,7 +39,7 @@ class AdminApiController extends Controller
 
     public function producers(Request $request): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, 'admin_producers');
         $statuses = [
             'pending' => 'pending',
             'approved' => 'active',
@@ -72,7 +72,7 @@ class AdminApiController extends Controller
 
     public function approveProducer(Request $request, User $producer): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, 'admin_producers');
         abort_unless($producer->role === 'producer', 404, 'Producer not found');
         $data = $request->validate([
             'status' => ['required', Rule::in(['pending', 'approved', 'rejected', 'suspended'])],
@@ -91,7 +91,7 @@ class AdminApiController extends Controller
 
     public function customers(Request $request): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, 'admin_customers');
         $customers = User::where('role', 'customer')
             ->withCount(['customerOrders as order_count' => fn ($orders) => $orders->where('status', '!=', 'cancelled')])
             ->withSum(['customerOrders as total_spent' => fn ($orders) => $orders->where('status', '!=', 'cancelled')], 'total_amount')
@@ -112,7 +112,7 @@ class AdminApiController extends Controller
 
     public function products(Request $request): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, 'admin_products');
         $products = Product::with('farm.producer')->latest('id')->get()->map(fn (Product $product) => [
             'id' => $product->id,
             'name' => $product->name,
@@ -131,7 +131,7 @@ class AdminApiController extends Controller
 
     public function setProductStatus(Request $request, Product $product): JsonResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, 'admin_products');
         $data = $request->validate([
             'status' => ['required', Rule::in(['available', 'inactive'])],
         ]);
@@ -152,8 +152,9 @@ class AdminApiController extends Controller
         ]);
     }
 
-    private function authorizeAdmin(Request $request): void
+    private function authorizeAdmin(Request $request, string $permission): void
     {
-        abort_unless(in_array($request->user()->role, ['admin', 'administrator'], true), 403, 'Admin access required');
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['admin', 'administrator'], true) && $user->hasPermission($permission), 403, 'Admin access required');
     }
 }

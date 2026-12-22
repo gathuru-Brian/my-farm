@@ -54,7 +54,15 @@ class ProfileController extends Controller
         }
 
         if ($request->hasFile('profile_photo')) {
-            $user->profile_photo_path = $request->file('profile_photo')->store('profile-photos', 'public');
+            $photoPath = $request->file('profile_photo')->store('profile-photos', 'public');
+
+            if ($photoPath === false) {
+                return back()->withErrors([
+                    'profile_photo' => 'The photo could not be saved. Check storage availability and try again.',
+                ]);
+            }
+
+            $user->profile_photo_path = $photoPath;
         }
 
         $user->save();

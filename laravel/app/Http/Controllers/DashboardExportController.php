@@ -21,12 +21,12 @@ class DashboardExportController extends Controller
         $order->load(['customer', 'farm.producer', 'items.product']);
 
         if ($user->role === 'customer') {
-            abort_unless($order->customer_id === $user->id, 404);
+            abort_unless($user->hasPermission('payments') && $order->customer_id === $user->id, 404);
             $items = $order->items;
             $producer = $order->farm?->producer;
             $recipient = $user->full_name;
         } elseif ($user->role === 'producer') {
-            abort_unless($order->items->contains(fn ($item): bool => $item->product?->farm?->producer_id === $user->id), 404);
+            abort_unless($user->hasPermission('orders') && $order->items->contains(fn ($item): bool => $item->product?->farm?->producer_id === $user->id), 404);
             $items = $order->items->filter(fn ($item): bool => $item->product?->farm?->producer_id === $user->id);
             $producer = $user;
             $recipient = $order->customer?->full_name ?? 'Customer';
@@ -57,7 +57,11 @@ class DashboardExportController extends Controller
     public function report(Request $request, string $format): Response|BinaryFileResponse
     {
         abort_unless(in_array($format, ['pdf', 'xlsx'], true), 404);
-        abort_unless(in_array($request->user()->role, ['customer', 'producer'], true), 403);
+        $user = $request->user();
+        $canExport = $user->role === 'customer'
+            ? $user->hasPermission('payments')
+            : ($user->role === 'producer' && $user->hasPermission('analytics'));
+        abort_unless($canExport, 403);
 
         $data = $request->validate([
             'from' => ['required', 'date'],
@@ -67,7 +71,6 @@ class DashboardExportController extends Controller
         $to = Carbon::parse($data['to'])->endOfDay();
         abort_if($from->diffInDays($to) > 366, 422, 'Choose a report period of no more than one year.');
 
-        $user = $request->user();
         $query = Order::query()
             ->whereBetween('created_at', [$from, $to])
             ->with(['customer', 'items.product']);

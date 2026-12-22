@@ -59,6 +59,15 @@ class ContactController extends Controller
             $contactMessage->update(['email_status' => 'not_configured']);
         }
 
+        if ($contactMessage->email_status !== 'sent') {
+            return back()->with(
+                'warning',
+                $contactMessage->email_status === 'failed'
+                    ? 'Your message was saved, but our notification email could not be delivered. Contact us directly if your request is urgent.'
+                    : 'Your message was saved, but email notifications are not configured. Contact us directly if your request is urgent.',
+            );
+        }
+
         return back()->with('status', 'Your message was received. Our team will reply by email within one working day.');
     }
 }

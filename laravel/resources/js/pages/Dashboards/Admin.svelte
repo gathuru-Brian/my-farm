@@ -1,11 +1,12 @@
 <script>
   import { router, useForm } from "@inertiajs/svelte";
   import AdminActivityChart from "../../components/AdminActivityChart.svelte";
+  import DashboardPagination from "../../components/DashboardPagination.svelte";
   import DashboardHelp from "../../components/DashboardHelp.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
 
-  let { auth, stats = {}, producers = [], customers = [], products = [], orders = [], contactMessages = [], analyticsByDay = [], topFarmsThisWeek = [], flash } = $props();
+  let { auth, access = {}, managedUsers = [], stats = {}, producers = [], producersPagination = {}, pendingProducerQueue = [], customers = [], customersPagination = {}, products = [], productsPagination = {}, orders = [], ordersPagination = {}, contactMessages = [], contactMessagesPagination = {}, orderStatusCounts = {}, topCategories = [], analyticsByDay = [], topFarmsThisWeek = [], flash } = $props();
   let activeView = $state("overview");
   let dashboardSearch = $state("");
   let showSearchResults = $state(false);
@@ -18,6 +19,7 @@
   let selected = $state(null); // { type: "producer" | "customer", id }
   let closeButton = $state(null);
   let producerInviteForm = useForm({ full_name: "", email: "", phone: "" });
+  let subAdminForm = useForm({ full_name: "", email: "", phone: "", permissions: { admin_producers: false, admin_customers: false, admin_products: false, admin_orders: false, admin_messages: false, admin_reports: false } });
   let resendingInvitations = $state({});
   let reviewingContactMessages = $state({});
 
@@ -50,9 +52,10 @@
     `${producer.name} ${producer.email} ${producer.status} ${(producer.farms ?? []).map((farm) => farm.name).join(" ")}`.toLowerCase().includes(producerSearch.trim().toLowerCase())));
 
   // Insights, all computed from props the page already receives
-  let pendingProducers = $derived(producers.filter((p) => p.status === "pending"));
-  let activeProducers = $derived(producers.filter((p) => p.status === "active").length);
-  let suspendedProducers = $derived(producers.filter((p) => p.status === "suspended").length);
+  let pendingProducers = $derived(pendingProducerQueue.length ? pendingProducerQueue : producers.filter((p) => p.status === "pending"));
+  let pendingProducerCount = $derived(Number(stats.producers_pending ?? producers.filter((p) => p.status === "pending").length));
+  let activeProducers = $derived(Number(stats.producers_approved ?? producers.filter((p) => p.status === "active").length));
+  let suspendedProducers = $derived(Number(stats.producers_suspended ?? producers.filter((p) => p.status === "suspended").length));
   let revenue = $derived(orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Number(o.total_amount || 0), 0));
   let salesTotal = $derived(Number(stats.sales_total ?? revenue));
   let pendingPaymentsTotal = $derived(Number(stats.pending_payments_total ?? orders
@@ -60,8 +63,8 @@
     .reduce((sum, order) => sum + Number(order.total_amount || 0), 0)));
   let pendingPayments = $derived(Number(stats.pending_payments ?? orders
     .filter((order) => order.status !== "cancelled" && order.payment_status === "pending").length));
-  let pendingOrders = $derived(orders.filter((o) => o.status === "pending").length);
-  let unreadContactMessages = $derived(contactMessages.filter((message) => !message.reviewed_at).length);
+  let pendingOrders = $derived(Number(stats.pending_orders ?? orders.filter((o) => o.status === "pending").length));
+  let unreadContactMessages = $derived(Number(stats.unread_contact_messages ?? contactMessages.filter((message) => !message.reviewed_at).length));
   let notifications = $derived([
     ...pendingProducers.slice(0, 5).map((producer) => ({
       id: `producer-${producer.id}`,
@@ -73,7 +76,7 @@
     ...(unreadContactMessages ? [{ id: "contact", title: "New contact messages", detail: `${unreadContactMessages} message${unreadContactMessages === 1 ? "" : "s"} need review.`, view: "contact-inbox" }] : []),
   ]);
   let recentOrders = $derived(orders.slice(0, 4));
-  let topCategories = $derived.by(() => {
+  let pageTopCategories = $derived.by(() => {
     const counts = new Map();
     for (const product of products) {
       const category = product.category?.trim() || "Other";
@@ -84,11 +87,11 @@
       .sort((first, second) => second.count - first.count || first.category.localeCompare(second.category))
       .slice(0, 5);
   });
-  let maxCategoryCount = $derived(Math.max(1, ...topCategories.map((category) => category.count)));
-  let lowStock = $derived(products.filter((p) => p.quantity_remaining > 0 && p.quantity_remaining <= 10).length);
-  let outOfStock = $derived(products.filter((p) => p.quantity_remaining <= 0).length);
-  let cancelledOrders = $derived(orders.filter((o) => o.status === "cancelled").length);
-  let statusCounts = $derived(orderStatuses.map((s) => ({ status: s, count: orders.filter((o) => o.status === s).length })));
+  let maxCategoryCount = $derived(Math.max(1, ...(topCategories.length ? topCategories : pageTopCategories).map((category) => category.count)));
+  let lowStock = $derived(Number(stats.low_stock ?? products.filter((p) => p.quantity_remaining > 0 && p.quantity_remaining <= 10).length));
+  let outOfStock = $derived(Number(stats.out_of_stock ?? products.filter((p) => p.quantity_remaining <= 0).length));
+  let cancelledOrders = $derived(Number(stats.cancelled_orders ?? orders.filter((o) => o.status === "cancelled").length));
+  let statusCounts = $derived(orderStatuses.map((status) => ({ status, count: Number(orderStatusCounts[status] ?? orders.filter((order) => order.status === status).length) })));
   let maxCount = $derived(Math.max(1, ...statusCounts.map((s) => s.count)));
 
   let analyticsSeries = $derived(analyticsByDay.slice(-range));
@@ -112,6 +115,7 @@
     "contact-inbox": "Contact inbox",
     products: "Product listings",
     activity: "Platform activity",
+    "access-control": "User access and permissions",
   }[activeView] ?? "Marketplace overview");
   // Support activity feed, built from whatever dated records the page receives
   let activity = $derived.by(() => {
@@ -136,12 +140,52 @@
     { view: "producers", label: "Producers", icon: "♙", badge: (stats.producers_pending ?? 0) > 0 ? stats.producers_pending : null },
     { view: "add-producer", label: "Add Producer", icon: "+" },
     { view: "customers", label: "Customers", icon: "♧" },
-    { view: "orders", label: "Orders", icon: "▤", count: orders.length },
+    { view: "orders", label: "Orders", icon: "▤", count: stats.orders ?? orders.length },
     { view: "contact-inbox", label: "Contact inbox", icon: "✉", badge: unreadContactMessages || null },
     { view: "products", label: "Products", icon: "▦" },
     { view: "activity", label: "Activity", icon: "◷" },
+    { view: "access-control", label: "Access control", icon: "⚿" },
     { view: "help", label: "Help & guides", icon: "?" }
-  ]);
+  ].filter((tab) => {
+    if (tab.view === "overview" || tab.view === "help") return true;
+    if (tab.view === "access-control") return access.manage_access;
+    if (tab.view === "producers" || tab.view === "add-producer") return access.producers;
+    if (tab.view === "customers") return access.customers;
+    if (tab.view === "products") return access.products;
+    if (tab.view === "orders") return access.orders;
+    if (tab.view === "contact-inbox") return access.messages;
+    if (tab.view === "activity") return access.reports;
+    return true;
+  }));
+
+  const permissionGroups = {
+    admin: [
+      ["admin_producers", "Manage producers"], ["admin_customers", "Manage customers"],
+      ["admin_products", "Manage products"], ["admin_orders", "Manage orders"],
+      ["admin_messages", "Review messages"], ["admin_reports", "View reports"],
+    ],
+    producer: [["farms", "Manage farms"], ["inventory", "Manage inventory"], ["orders", "Manage orders"], ["messages", "Use messages"], ["analytics", "View analytics"]],
+    customer: [["ordering", "Place orders"], ["reviews", "Write reviews"], ["favorites", "Manage favourites"], ["messages", "Use messages"], ["payments", "Manage payments"]],
+  };
+
+  function createSubAdmin(event) {
+    event.preventDefault();
+    subAdminForm.post("/dashboard/admin/sub-admins", {
+      preserveScroll: true,
+      onSuccess: () => subAdminForm.reset(),
+    });
+  }
+
+  function updateAccountPermissions(event, account) {
+    event.preventDefault();
+    const permissionForm = new FormData(event.currentTarget);
+    const permissions = Object.fromEntries(permissionGroups[account.role === "admin" ? "admin" : account.role].map(([key]) => [key, permissionForm.has(key)]));
+    router.put(`/dashboard/admin/accounts/${account.id}/permissions`, { permissions }, { preserveScroll: true });
+  }
+
+  function toggleAccountStatus(account) {
+    router.put(`/dashboard/admin/accounts/${account.id}/status`, { status: account.status === "suspended" ? "active" : "suspended" }, { preserveScroll: true });
+  }
 
   let statCards = $derived([
     { label: "Total sales", value: currency.format(salesTotal), sub: "Order value, excluding cancellations", view: "orders" },
@@ -356,9 +400,9 @@
         <article class={`${card} p-5 sm:p-6`}>
           <h3 class="text-base font-extrabold text-[#263b30]">Top categories</h3>
           <p class="mt-1 text-xs text-slate-500">Product listings by category.</p>
-          {#if topCategories.length}
+          {#if topCategories.length || pageTopCategories.length}
             <ul class="mt-5 space-y-4">
-              {#each topCategories as category (category.category)}
+              {#each (topCategories.length ? topCategories : pageTopCategories) as category (category.category)}
                 <li>
                   <div class="mb-1.5 flex items-center justify-between gap-3 text-sm">
                     <span class="truncate font-medium text-[#3d5045]">{category.category}</span>
@@ -385,7 +429,7 @@
           <div class="mt-4 overflow-x-auto">
             <table class="w-full min-w-[680px] text-left text-sm">
               <thead class="border-b border-[#eee9dc] text-xs text-slate-500">
-                <tr><th class="px-5 py-3 font-semibold sm:px-6">Order</th><th class="px-4 py-3 font-semibold">Buyer</th><th class="px-4 py-3 font-semibold">Farm</th><th class="px-4 py-3 font-semibold">Total</th><th class="px-4 py-3 font-semibold">Status</th></tr>
+                <tr><th scope="col" class="px-5 py-3 font-semibold sm:px-6">Order</th><th scope="col" class="px-4 py-3 font-semibold">Buyer</th><th scope="col" class="px-4 py-3 font-semibold">Farm</th><th scope="col" class="px-4 py-3 font-semibold">Total</th><th scope="col" class="px-4 py-3 font-semibold">Status</th></tr>
               </thead>
               <tbody class="divide-y divide-[#eee9dc]">
                 {#each recentOrders as order (order.id)}
@@ -440,7 +484,7 @@
         <article class={`${card} p-5 sm:p-6`}>
           <h3 class="text-base font-extrabold text-[#263b30]">Needs attention</h3>
           <ul class="mt-4 grid gap-2 sm:grid-cols-2">
-            {#each [["Pending producers", pendingProducers.length, "amber"], ["Low stock (10 or fewer)", lowStock, "amber"], ["Out of stock", outOfStock, "red"], ["Cancelled orders", cancelledOrders, "red"]] as [label, count, level]}
+            {#each [["Pending producers", pendingProducerCount, "amber"], ["Low stock (10 or fewer)", lowStock, "amber"], ["Out of stock", outOfStock, "red"], ["Cancelled orders", cancelledOrders, "red"]] as [label, count, level]}
               <li class="flex items-center justify-between gap-2 rounded-xl bg-[#f6f8f3] px-3.5 py-3">
                 <span class="text-sm font-medium">{label}</span>
                 <span class={`rounded-full px-2.5 py-1 text-xs font-bold ${count === 0 ? "bg-green-100 text-green-800" : level === "red" ? "bg-red-100 text-red-700" : "bg-amber-200 text-amber-900"}`}>{count}</span>
@@ -449,7 +493,7 @@
           </ul>
           <div class="mt-5 border-t border-slate-100 pt-4">
             <div class="flex items-center justify-between gap-3">
-              <div><h4 class="text-sm font-bold text-[#34483c]">Producer applications</h4><p class="mt-1 text-xs text-slate-500">{pendingProducers.length} awaiting review</p></div>
+              <div><h4 class="text-sm font-bold text-[#34483c]">Producer applications</h4><p class="mt-1 text-xs text-slate-500">{pendingProducerCount} awaiting review</p></div>
               <button type="button" class="text-sm font-bold text-[#176b3b] hover:underline" onclick={() => (activeView = "producers")}>Review <span aria-hidden="true">→</span></button>
             </div>
             {#if pendingProducers.length}
@@ -495,8 +539,9 @@
           </div>
         </div>
 
+        <p class="mt-3 text-xs text-slate-500">Search and status filters apply to this page.</p>
         <div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {#each [["Total producers", producers.length, "text-[#173f2a]", ""], ["Active", activeProducers, "text-green-800", ""], ["Pending", pendingProducers.length, "text-amber-800", pendingProducers.length ? "ring-2 ring-amber-300" : ""], ["Suspended", suspendedProducers, "text-red-700", ""]] as [label, n, color, ring]}
+          {#each [["Total producers", producersPagination.total ?? stats.producers_total ?? producers.length, "text-[#173f2a]", ""], ["Active", activeProducers, "text-green-800", ""], ["Pending", pendingProducerCount, "text-amber-800", pendingProducerCount ? "ring-2 ring-amber-300" : ""], ["Suspended", suspendedProducers, "text-red-700", ""]] as [label, n, color, ring]}
             <div class={`${card} px-5 py-4 ${ring}`}><p class="text-sm text-slate-500">{label}</p><p class={`text-2xl font-extrabold ${color}`}>{n}</p></div>
           {/each}
         </div>
@@ -543,6 +588,7 @@
             <div class="rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-slate-600">No matching producer accounts.</div>
           {/each}
         </div>
+        <DashboardPagination pagination={producersPagination} pageKey="producers_page" label="Producer accounts" only={["producers", "producersPagination", "stats"]} />
       </section>
     {:else if activeView === "add-producer"}
       <section class="mt-8">
@@ -578,6 +624,64 @@
           </div>
         </form>
       </section>
+    {:else if activeView === "access-control"}
+      <section class="mt-8 space-y-8">
+        <div>
+          <p class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#176b3b]">Primary administrator controls</p>
+          <h2 class="mt-1 text-2xl font-bold tracking-tight">Create a restricted sub-admin</h2>
+          <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Only a primary administrator can create admin accounts. Select the areas this sub-admin can manage; they cannot create or promote administrators.</p>
+          <form onsubmit={createSubAdmin} class={`${card} mt-5 max-w-4xl space-y-5 p-5 sm:p-7`}>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="text-sm font-semibold text-[#263b30]">Full name<input bind:value={subAdminForm.full_name} required maxlength="120" autocomplete="name" class={`${searchBox} mt-1.5`} />{#if subAdminForm.errors.full_name}<span class="mt-1 block text-sm text-red-700">{subAdminForm.errors.full_name}</span>{/if}</label>
+              <label class="text-sm font-semibold text-[#263b30]">Email address<input bind:value={subAdminForm.email} required type="email" maxlength="150" autocomplete="email" class={`${searchBox} mt-1.5`} />{#if subAdminForm.errors.email}<span class="mt-1 block text-sm text-red-700">{subAdminForm.errors.email}</span>{/if}</label>
+              <label class="text-sm font-semibold text-[#263b30] sm:col-span-2">Phone number <span class="font-normal text-slate-500">(optional)</span><input bind:value={subAdminForm.phone} type="tel" maxlength="30" autocomplete="tel" class={`${searchBox} mt-1.5`} /></label>
+            </div>
+            <fieldset>
+              <legend class="text-sm font-bold text-[#263b30]">Choose sub-admin permissions</legend>
+              <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {#each permissionGroups.admin as [key, label]}
+                  <label class="flex items-center gap-3 rounded-xl border border-[#e3ebe5] bg-[#fbfcf9] p-3 text-sm text-slate-700"><input type="checkbox" bind:checked={subAdminForm.permissions[key]} class="size-4 accent-[#176b3b]" />{label}</label>
+                {/each}
+              </div>
+            </fieldset>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+              <p class="max-w-xl text-xs leading-5 text-slate-500">An invitation email will let them set a password. You can change their permissions below at any time.</p>
+              <button type="submit" class={`${btnPrimary} disabled:cursor-wait disabled:opacity-60`} disabled={subAdminForm.processing}>{subAdminForm.processing ? "Creating account…" : "Create sub-admin"}</button>
+            </div>
+          </form>
+        </div>
+
+        <div>
+          <h2 class="text-xl font-bold tracking-tight">Account rights and restrictions</h2>
+          <p class="mt-1 text-sm text-slate-600">Turn individual rights on or off for producers, customers, and sub-admins. Suspended accounts cannot sign in.</p>
+          <div class="mt-4 grid gap-4 xl:grid-cols-2">
+            {#each managedUsers.filter((account) => !account.is_super_admin) as account (account.id)}
+              {@const group = account.role === "admin" ? "admin" : account.role}
+              <article class={`${card} p-5`}>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div><h3 class="font-bold text-[#173f2a]">{account.name}</h3><p class="mt-1 text-sm text-slate-500">{account.email}</p><p class="mt-1 text-xs font-bold uppercase tracking-wide text-slate-500">{account.role === "admin" ? "Sub-admin" : account.role}</p></div>
+                  {#if !account.is_super_admin}
+                    <button type="button" class={account.status === "suspended" ? btnPrimary : btnWarn} onclick={() => toggleAccountStatus(account)}>{account.status === "suspended" ? "Restore access" : "Suspend account"}</button>
+                  {/if}
+                </div>
+                <form class="mt-5 border-t border-slate-100 pt-4" onsubmit={(event) => updateAccountPermissions(event, account)}>
+                  <fieldset>
+                    <legend class="text-sm font-semibold text-[#263b30]">Allowed actions</legend>
+                    <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                      {#each permissionGroups[group] as [key, label]}
+                        <label class="flex items-center gap-3 rounded-xl bg-[#f7f9f6] px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" name={key} checked={Boolean(account.permissions[key])} class="size-4 accent-[#176b3b]" />{label}</label>
+                      {/each}
+                    </div>
+                  </fieldset>
+                  <div class="mt-4 flex justify-end"><button type="submit" class={btnPrimary}>Save rights</button></div>
+                </form>
+              </article>
+            {:else}
+              <p class="rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-8 text-center text-sm text-slate-500">No other accounts are available to manage yet.</p>
+            {/each}
+          </div>
+        </div>
+      </section>
     {:else if activeView === "activity"}
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">System activity</h2>
@@ -596,9 +700,10 @@
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">Customers</h2>
         <p class="mt-1 text-sm text-slate-500">Everyone who has joined the marketplace as a buyer.</p>
+        <p class="mt-2 text-xs text-slate-500">Showing customer accounts on this page.</p>
         <div class={`${card} mt-5 overflow-x-auto`}>
           <table class="w-full min-w-[700px] text-left text-sm">
-            <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-6 py-3.5 font-semibold">Customer</th><th class="px-6 py-3.5 font-semibold">Phone</th><th class="px-6 py-3.5 font-semibold">Orders</th><th class="px-6 py-3.5 font-semibold">Order value</th><th class="px-6 py-3.5 font-semibold">Joined</th><th class="px-6 py-3.5 font-semibold"><span class="sr-only">Details</span></th></tr></thead>
+            <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Customer</th><th scope="col" class="px-6 py-3.5 font-semibold">Phone</th><th scope="col" class="px-6 py-3.5 font-semibold">Orders</th><th scope="col" class="px-6 py-3.5 font-semibold">Order value</th><th scope="col" class="px-6 py-3.5 font-semibold">Joined</th><th scope="col" class="px-6 py-3.5 font-semibold"><span class="sr-only">Details</span></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
               {#each customers as customer, i (customer.id)}
                 <tr class="transition hover:bg-[#fafcf9]">
@@ -615,11 +720,12 @@
             </tbody>
           </table>
         </div>
+        <DashboardPagination pagination={customersPagination} pageKey="customers_page" label="Customer accounts" only={["customers", "customersPagination"]} />
       </section>
     {:else if activeView === "orders"}
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">Marketplace orders</h2>
-        <p class="mt-1 text-sm text-slate-500">Read-only support view. Producers approve and fulfil their own orders.</p>
+        <p class="mt-1 text-sm text-slate-500">Read-only support view. Producers approve and fulfil their own orders. Search and status filters apply to this page.</p>
         <div class="mt-4 flex flex-wrap items-center gap-3">
           <input bind:value={orderSearch} type="search" placeholder="Search by order, customer, product or farm" aria-label="Search orders" class={`${searchBox} sm:max-w-sm`} />
           <div class="flex flex-wrap gap-2" role="group" aria-label="Filter orders by status">
@@ -628,8 +734,10 @@
             {/each}
           </div>
         </div>
-        {#if orders.length === 0}
+        {#if (ordersPagination.total ?? orders.length) === 0}
           <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-slate-600">No orders have been placed yet.</div>
+        {:else if orders.length === 0}
+          <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-slate-600">No orders on this page.</div>
         {:else}
           <div class="mt-5 space-y-4">
             {#each filteredOrders as order (order.id)}
@@ -663,12 +771,13 @@
             {/each}
           </div>
         {/if}
+        <DashboardPagination pagination={ordersPagination} pageKey="admin_orders_page" label="Marketplace orders" only={["orders", "ordersPagination"]} />
       </section>
     {:else if activeView === "contact-inbox"}
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">Contact inbox</h2>
         <p class="mt-1 text-sm text-slate-500">Contact form submissions are stored here, including messages whose email notification could not be delivered.</p>
-        {#if contactMessages.length === 0}
+        {#if (stats.contact_messages_total ?? contactMessagesPagination.total ?? contactMessages.length) === 0}
           <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-slate-600">No contact messages have been received.</div>
         {:else}
           <div class="mt-5 space-y-4">
@@ -693,6 +802,7 @@
             {/each}
           </div>
         {/if}
+        <DashboardPagination pagination={contactMessagesPagination} pageKey="contact_messages_page" label="Contact messages" only={["contactMessages", "contactMessagesPagination"]} />
       </section>
     {:else if activeView === "help"}
       <DashboardHelp role="admin" />
@@ -702,9 +812,10 @@
           <div><h2 class="text-2xl font-bold tracking-tight">Marketplace products</h2><p class="mt-1 text-sm text-slate-500">Overview of every listing on the marketplace. Producers manage their own products.</p></div>
           <input bind:value={productSearch} type="search" placeholder="Search products, farms, or producers" aria-label="Search products" class={`${searchBox} sm:max-w-sm`} />
         </div>
+        <p class="mt-3 text-xs text-slate-500">Search applies to products on this page.</p>
         <div class={`${card} mt-5 overflow-x-auto`}>
           <table class="w-full min-w-[760px] text-left text-sm">
-            <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-6 py-3.5 font-semibold">Product</th><th class="px-6 py-3.5 font-semibold">Producer / farm</th><th class="px-6 py-3.5 font-semibold">Price</th><th class="px-6 py-3.5 font-semibold">Stock</th><th class="px-6 py-3.5 font-semibold">Status</th></tr></thead>
+            <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Product</th><th scope="col" class="px-6 py-3.5 font-semibold">Producer / farm</th><th scope="col" class="px-6 py-3.5 font-semibold">Price</th><th scope="col" class="px-6 py-3.5 font-semibold">Stock</th><th scope="col" class="px-6 py-3.5 font-semibold">Status</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
               {#each filteredProducts as product (product.id)}
                 <tr class="transition hover:bg-[#fafcf9]">
@@ -720,6 +831,7 @@
             </tbody>
           </table>
         </div>
+        <DashboardPagination pagination={productsPagination} pageKey="products_page" label="Product listings" only={["products", "productsPagination"]} />
       </section>
     {/if}
       </div>

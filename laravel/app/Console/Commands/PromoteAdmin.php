@@ -37,6 +37,8 @@ class PromoteAdmin extends Command
         }
 
         $user->role = 'admin';
+        $user->is_super_admin = true;
+        $user->permissions = null;
         $user->save();
 
         $this->components->info('Account promoted to administrator.');

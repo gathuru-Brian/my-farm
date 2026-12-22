@@ -6,6 +6,7 @@ use App\Actions\ChangeOrderStatus;
 use App\Actions\ConversationInbox;
 use App\Actions\PlaceOrder;
 use App\Models\Conversation;
+use App\Models\Farm;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -27,17 +28,25 @@ class CustomerDashboardController extends Controller
 {
     public function show(Request $request, ConversationInbox $conversationInbox): Response
     {
-        abort_unless($request->user()->role === 'customer', 403);
+        $customer = $request->user();
+        abort_unless($customer->role === 'customer', 403);
+        $access = [
+            'ordering' => $customer->hasPermission('ordering'),
+            'reviews' => $customer->hasPermission('reviews'),
+            'favorites' => $customer->hasPermission('favorites'),
+            'messages' => $customer->hasPermission('messages'),
+            'payments' => $customer->hasPermission('payments'),
+        ];
 
-        $products = Product::query()
+        $productQuery = fn () => Product::query()
             ->with(['farm.producer'])
             ->where('status', 'available')
             ->where('quantity_remaining', '>', 0)
             ->whereHas('farm', fn ($farmsQuery) => $farmsQuery
                 ->where('status', 'active')
-                ->whereHas('producer', fn ($producerQuery) => $producerQuery->where('status', 'active')))
-            ->latest()
-            ->get()
+                ->whereHas('producer', fn ($producerQuery) => $producerQuery->where('status', 'active')));
+        $productPaginator = $productQuery()->latest()->paginate(24, ['*'], 'products_page')->withQueryString();
+        $products = $productPaginator->getCollection()
             ->map(fn (Product $product): array => [
                 'id' => $product->id,
                 'farm_id' => $product->farm_id,
@@ -58,10 +67,18 @@ class CustomerDashboardController extends Controller
             ])
             ->values();
 
-        $orders = $request->user()->customerOrders()
+        $orderQuery = $request->user()->customerOrders();
+        $orderStats = [
+            'total' => (clone $orderQuery)->count(),
+            'active' => (clone $orderQuery)->whereNotIn('status', ['delivered', 'cancelled'])->count(),
+            'total_spent' => (float) (clone $orderQuery)->where('status', '!=', 'cancelled')->sum('total_amount'),
+        ];
+        $orderPaginator = $orderQuery
             ->with(['items.product.farm', 'farm.producer', 'serviceReview'])
             ->latest()
-            ->get()
+            ->paginate(10, ['*'], 'orders_page')
+            ->withQueryString();
+        $orders = $orderPaginator->getCollection()
             ->map(fn (Order $order): array => [
                 'id' => $order->id,
                 'status' => $order->status,
@@ -99,6 +116,22 @@ class CustomerDashboardController extends Controller
                     'subtotal' => (float) $item->subtotal,
                 ])->values(),
             ])
+            ->values();
+
+        $categories = $productQuery()
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category')
+            ->values();
+        $farmOptions = Farm::query()
+            ->where('status', 'active')
+            ->whereHas('producer', fn ($producersQuery) => $producersQuery->where('status', 'active'))
+            ->whereHas('products', fn ($productsQuery) => $productsQuery
+                ->where('status', 'available')
+                ->where('quantity_remaining', '>', 0))
+            ->orderBy('farm_name')
+            ->get(['id', 'farm_name'])
+            ->map(fn (Farm $farm): array => ['id' => $farm->id, 'name' => $farm->farm_name])
             ->values();
 
         $producers = User::query()
@@ -153,18 +186,37 @@ class CustomerDashboardController extends Controller
             ->values();
 
         return Inertia::render('Dashboards/Customer', [
+            'access' => $access,
             'products' => $products,
-            'favoriteProductIds' => $favoriteProductIds,
+            'productPagination' => [
+                'currentPage' => $productPaginator->currentPage(),
+                'lastPage' => $productPaginator->lastPage(),
+                'perPage' => $productPaginator->perPage(),
+                'firstItem' => $productPaginator->firstItem(),
+                'lastItem' => $productPaginator->lastItem(),
+                'total' => $productPaginator->total(),
+            ],
+            'marketplaceFilters' => ['categories' => $categories, 'farms' => $farmOptions],
+            'favoriteProductIds' => $access['favorites'] ? $favoriteProductIds : [],
             'orders' => $orders,
+            'orderPagination' => [
+                'currentPage' => $orderPaginator->currentPage(),
+                'lastPage' => $orderPaginator->lastPage(),
+                'perPage' => $orderPaginator->perPage(),
+                'firstItem' => $orderPaginator->firstItem(),
+                'lastItem' => $orderPaginator->lastItem(),
+                'total' => $orderPaginator->total(),
+            ],
+            'orderStats' => $orderStats,
             'producers' => $producers,
-            'conversations' => $conversationInbox->handle($request->user()),
-            'payments' => $payments,
+            'conversations' => $access['messages'] ? $conversationInbox->handle($customer) : [],
+            'payments' => $access['payments'] ? $payments : [],
         ]);
     }
 
     public function addFavorite(Request $request, Product $product): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer', 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('favorites'), 403);
         abort_unless(
             $product->status === 'available'
                 && $product->quantity_remaining > 0
@@ -185,7 +237,7 @@ class CustomerDashboardController extends Controller
 
     public function removeFavorite(Request $request, Product $product): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer', 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('favorites'), 403);
 
         DB::table('customer_favorites')
             ->where('customer_id', $request->user()->id)
@@ -197,7 +249,7 @@ class CustomerDashboardController extends Controller
 
     public function placeOrder(Request $request, PlaceOrder $placeOrder): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer', 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('ordering'), 403);
         $request->merge([
             'payment_method' => $request->input('payment_method', 'pay_on_delivery'),
             'delivery_mode' => $request->input('delivery_mode', 'standard'),
@@ -226,7 +278,7 @@ class CustomerDashboardController extends Controller
 
     public function submitPaymentReference(Request $request, Order $order): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer' && $order->customer_id === $request->user()->id, 404);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('payments') && $order->customer_id === $request->user()->id, 404);
         abort_unless($order->payment_method === 'mpesa_direct' && $order->status !== 'cancelled', 409);
         $request->merge([
             'reference' => strtoupper(trim((string) $request->input('reference'))),
@@ -265,7 +317,7 @@ class CustomerDashboardController extends Controller
 
     public function acceptDeliveryQuote(Request $request, Order $order): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer' && $order->customer_id === $request->user()->id, 404);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('payments') && $order->customer_id === $request->user()->id, 404);
 
         DB::transaction(function () use ($order): void {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -282,7 +334,7 @@ class CustomerDashboardController extends Controller
     public function emailProducerInquiry(Request $request, User $producer): RedirectResponse
     {
         $customer = $request->user();
-        abort_unless($customer->role === 'customer' && $customer->status === 'active', 403);
+        abort_unless($customer->role === 'customer' && $customer->status === 'active' && $customer->hasPermission('messages'), 403);
         abort_unless(
             $producer->role === 'producer'
                 && $producer->status === 'active'
@@ -349,7 +401,7 @@ class CustomerDashboardController extends Controller
     public function reviewService(Request $request, Order $order): RedirectResponse
     {
         $customer = $request->user();
-        abort_unless($customer->role === 'customer' && $order->customer_id === $customer->id, 404);
+        abort_unless($customer->role === 'customer' && $customer->hasPermission('reviews') && $order->customer_id === $customer->id, 404);
 
         $data = $request->validate([
             'rating' => ['required', 'integer', 'between:1,5'],
@@ -468,33 +520,34 @@ class CustomerDashboardController extends Controller
         return response()->json(['success' => true]);
     }
 
-    public function queryMpesaPayment(Request $request, Payment $payment, MpesaService $mpesaService): JsonResponse
+    public function queryMpesaPayment(Request $request, Payment $payment, MpesaService $mpesaService): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer' && $payment->customer_id === $request->user()->id, 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('payments') && $payment->customer_id === $request->user()->id, 403);
 
         try {
             $response = $mpesaService->query($payment);
         } catch (\Exception $exception) {
             report($exception);
 
-            return response()->json([
-                'success' => false,
-                'message' => 'Payment status could not be checked. Please try again.',
-            ], 503);
+            return back()->withErrors([
+                'payment_status' => 'Payment status could not be checked. Please try again shortly.',
+            ]);
         }
 
         $payment->refresh();
 
-        return response()->json([
-            'success' => true,
-            'status' => $payment->status,
-            'response' => $response,
-        ]);
+        $statusMessage = match ($payment->status) {
+            'paid' => 'M-Pesa confirms this payment.',
+            'failed' => 'M-Pesa reports this payment failed. You can retry it from this page.',
+            default => 'M-Pesa has not confirmed this payment yet. Check again shortly.',
+        };
+
+        return back()->with('status', $statusMessage);
     }
 
     public function retryMpesaPayment(Request $request, Payment $payment, MpesaService $mpesaService): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer' && $payment->customer_id === $request->user()->id, 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('payments') && $payment->customer_id === $request->user()->id, 403);
         abort_unless($payment->status === 'failed', 409);
 
         $data = $request->validate([
@@ -543,7 +596,7 @@ class CustomerDashboardController extends Controller
 
     public function cancelOrder(Request $request, Order $order, ChangeOrderStatus $changeOrderStatus): RedirectResponse
     {
-        abort_unless($request->user()->role === 'customer' && $request->user()->status === 'active', 403);
+        abort_unless($request->user()->role === 'customer' && $request->user()->status === 'active' && $request->user()->hasPermission('ordering'), 403);
 
         $changeOrderStatus->handle($request->user(), $order, 'cancelled');
 

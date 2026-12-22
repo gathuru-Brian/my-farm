@@ -51,5 +51,8 @@ jobs:
       - name: Run Laravel tests
         run: php artisan test
 
+      - name: Check Svelte components
+        run: npm run check
+
       - name: Build frontend assets
         run: npm run build

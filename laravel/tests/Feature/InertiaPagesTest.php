@@ -209,6 +209,49 @@ class InertiaPagesTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'payment_status' => 'paid']);
     }
 
+    public function test_customer_receives_actionable_feedback_when_mpesa_status_query_fails(): void
+    {
+        Http::fake(['*' => Http::response(['message' => 'Provider unavailable'], 503)]);
+
+        $customer = User::factory()->create(['role' => 'customer', 'status' => 'active']);
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'total_amount' => 100,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+        ]);
+        $payment = Payment::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'order_ids' => [$order->id],
+            'provider' => 'mpesa',
+            'amount' => 100,
+            'phone' => '254712345678',
+            'status' => 'processing',
+            'checkout_request_id' => 'ws_CO_STATUS_FAILURE',
+        ]);
+
+        $this->actingAs($customer)
+            ->from('/dashboard')
+            ->post("/dashboard/payments/{$payment->id}/mpesa/query")
+            ->assertRedirect('/dashboard')
+            ->assertSessionHasErrors([
+                'payment_status' => 'Payment status could not be checked. Please try again shortly.',
+            ]);
+    }
+
+    public function test_suspended_producer_tokens_are_rejected_after_status_change(): void
+    {
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $token = $producer->createToken('producer-app')->plainTextToken;
+        $producer->update(['status' => 'suspended']);
+
+        $this->withToken($token)
+            ->getJson('/api/user')
+            ->assertForbidden()
+            ->assertJson(['success' => false, 'message' => 'This account is not active.']);
+    }
+
     public function test_customer_can_retry_failed_mpesa_payment_without_creating_duplicate_orders(): void
     {
         Http::fake([
@@ -371,7 +414,7 @@ class InertiaPagesTest extends TestCase
                 'message' => 'Please help me with a recent order.',
             ])
             ->assertRedirect('/contact')
-            ->assertSessionHas('status', 'Your message was received. Our team will reply by email within one working day.');
+            ->assertSessionHas('warning', 'Your message was saved, but our notification email could not be delivered. Contact us directly if your request is urgent.');
 
         $this->assertDatabaseHas('contact_messages', [
             'email' => 'customer@example.test',
@@ -534,6 +577,54 @@ class InertiaPagesTest extends TestCase
         ]);
     }
 
+    public function test_landing_page_product_count_matches_visible_featured_inventory(): void
+    {
+        $activeProducer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $activeFarm = $activeProducer->farms()->create([
+            'farm_name' => 'Visible Farm',
+            'status' => 'active',
+        ]);
+        $activeFarm->products()->create([
+            'name' => 'Available Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 100,
+            'quantity_posted' => 5,
+            'quantity_remaining' => 5,
+            'status' => 'available',
+        ]);
+
+        $inactiveProducer = User::factory()->create(['role' => 'producer', 'status' => 'inactive']);
+        $inactiveFarm = $inactiveProducer->farms()->create([
+            'farm_name' => 'Hidden Farm',
+            'status' => 'active',
+        ]);
+        $inactiveFarm->products()->create([
+            'name' => 'Hidden Potatoes',
+            'category' => 'Vegetables',
+            'price' => 80,
+            'quantity_posted' => 10,
+            'quantity_remaining' => 10,
+            'status' => 'available',
+        ]);
+
+        $activeProducerWithoutVisibleFarm = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $activeProducerWithoutVisibleFarm->farms()->create([
+            'farm_name' => 'Inactive Farm',
+            'status' => 'inactive',
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('LandingPage')
+                ->where('stats.farmers', 1)
+                ->where('stats.farms', 1)
+                ->where('stats.products', 1)
+                ->has('featured', 1)
+                ->where('featured.0.name', 'Available Tomatoes')
+            );
+    }
+
     public function test_public_information_pages_are_inertia_pages(): void
     {
         foreach ([
@@ -572,6 +663,49 @@ class InertiaPagesTest extends TestCase
             );
     }
 
+    public function test_login_and_registration_require_current_terms_acceptance(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'terms-login@example.test',
+            'password_hash' => Hash::make('correct-password'),
+        ]);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'correct-password',
+        ])->assertRedirect()
+            ->assertSessionHasErrors('accepted_terms');
+
+        $this->assertGuest();
+        $this->assertNull($user->fresh()->terms_accepted_at);
+
+        $this->post('/register', [
+            'full_name' => 'Terms Customer',
+            'email' => 'terms-register@example.test',
+            'password' => 'correct-password',
+            'password_confirmation' => 'correct-password',
+            'role' => 'customer',
+        ])->assertRedirect()
+            ->assertSessionHasErrors('accepted_terms');
+
+        $this->assertDatabaseMissing('users', ['email' => 'terms-register@example.test']);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $user->email,
+            'password' => 'correct-password',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('accepted_terms');
+
+        $this->postJson('/api/auth/register', [
+            'full_name' => 'API Terms Customer',
+            'email' => 'api-terms-register@example.test',
+            'password' => 'correct-password',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('accepted_terms');
+
+        $this->assertDatabaseMissing('users', ['email' => 'api-terms-register@example.test']);
+    }
+
     public function test_user_can_reset_password_using_a_valid_reset_link(): void
     {
         Notification::fake();
@@ -602,7 +736,11 @@ class InertiaPagesTest extends TestCase
         $this->post('/login', [
             'email' => $user->email,
             'password' => 'a-new-secure-password',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ])->assertRedirect('/dashboard');
+
+        $this->assertNotNull($user->fresh()->terms_accepted_at);
     }
 
     public function test_password_reset_mail_failure_is_reported_without_server_error(): void
@@ -640,6 +778,8 @@ class InertiaPagesTest extends TestCase
         $this->post('/login', [
             'email' => $user->email,
             'password' => 'old-password',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ])->assertRedirect()
             ->assertSessionHasErrors('email');
     }
@@ -654,8 +794,53 @@ class InertiaPagesTest extends TestCase
         $this->postJson('/api/auth/login', [
             'email' => $user->email,
             'password' => 'old-password',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ])->assertUnauthorized()
             ->assertJsonPath('message', 'Invalid email or password.');
+    }
+
+    public function test_api_login_records_acceptance_of_the_current_terms_version(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'terms-api-login@example.test',
+            'password_hash' => Hash::make('correct-password'),
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $user->email,
+            'password' => 'correct-password',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'terms_accepted_version' => '2026-12-16',
+        ]);
+        $this->assertNotNull($user->fresh()->terms_accepted_at);
+    }
+
+    public function test_login_rejects_a_customer_account_for_the_producer_workspace(): void
+    {
+        $customer = User::factory()->create([
+            'email' => 'wrong-workspace@example.test',
+            'password_hash' => Hash::make('password'),
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        $this->post('/login', [
+            'email' => $customer->email,
+            'password' => 'password',
+            'role' => 'producer',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
+        ])->assertRedirect()
+            ->assertSessionHasErrors('role');
+
+        $this->assertGuest();
     }
 
     public function test_customer_can_register_and_reach_dashboard(): void
@@ -667,6 +852,8 @@ class InertiaPagesTest extends TestCase
             'role' => 'customer',
             'password' => 'correct-horse-battery',
             'password_confirmation' => 'correct-horse-battery',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ]);
 
         $response->assertRedirect('/dashboard');
@@ -675,7 +862,9 @@ class InertiaPagesTest extends TestCase
             'email' => 'customer@example.test',
             'role' => 'customer',
             'status' => 'active',
+            'terms_accepted_version' => '2026-12-16',
         ]);
+        $this->assertNotNull(User::where('email', 'customer@example.test')->firstOrFail()->terms_accepted_at);
 
         $this->get('/dashboard')
             ->assertOk()
@@ -852,6 +1041,8 @@ class InertiaPagesTest extends TestCase
             'role' => 'producer',
             'password' => 'correct-horse-battery',
             'password_confirmation' => 'correct-horse-battery',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ])->assertRedirect('/dashboard');
 
         $producer = User::where('email', 'producer@example.test')->firstOrFail();
@@ -861,6 +1052,8 @@ class InertiaPagesTest extends TestCase
         $this->post('/login', [
             'email' => 'producer@example.test',
             'password' => 'correct-horse-battery',
+            'accepted_terms' => true,
+            'terms_version' => '2026-12-16',
         ])->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($producer);
@@ -1045,5 +1238,263 @@ class InertiaPagesTest extends TestCase
 
         $this->getJson("/api/messages/conversations/{$conversationId}")
             ->assertNotFound();
+    }
+
+    public function test_admin_dashboard_paginates_management_lists(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $farm = $producer->farms()->create(['farm_name' => 'Admin Test Farm', 'status' => 'active']);
+
+        foreach (range(1, 21) as $index) {
+            User::factory()->create(['role' => 'producer', 'status' => 'active']);
+            User::factory()->create(['role' => 'customer', 'status' => 'active']);
+            ContactMessage::create([
+                'name' => "Customer {$index}",
+                'email' => "customer{$index}@example.test",
+                'topic' => 'Order question',
+                'message' => 'Please contact me about an order.',
+                'email_status' => 'sent',
+            ]);
+            Order::create([
+                'customer_id' => User::query()->where('role', 'customer')->latest('id')->value('id'),
+                'total_amount' => 10,
+                'status' => 'pending',
+                'payment_status' => 'pending',
+            ]);
+        }
+
+        foreach (range(1, 26) as $index) {
+            $farm->products()->create([
+                'name' => "Product {$index}",
+                'category' => 'Vegetables',
+                'price' => 10,
+                'quantity_posted' => 5,
+                'quantity_remaining' => 5,
+                'status' => 'available',
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get('/dashboard?producers_page=2&customers_page=2&products_page=2&admin_orders_page=2&contact_messages_page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboards/Admin')
+                ->has('producers', 2)
+                ->where('producersPagination.total', 22)
+                ->has('customers', 1)
+                ->where('customersPagination.total', 21)
+                ->has('products', 1)
+                ->where('productsPagination.total', 26)
+                ->has('orders', 1)
+                ->where('ordersPagination.total', 21)
+                ->has('contactMessages', 1)
+                ->where('contactMessagesPagination.total', 21)
+                ->where('stats.producers_approved', 22)
+                ->where('stats.customers', 21)
+                ->where('stats.products', 26)
+                ->where('stats.orders', 21)
+                ->where('stats.contact_messages_total', 21)
+            );
+    }
+
+    public function test_producer_dashboard_paginates_lists_without_truncating_totals(): void
+    {
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $customer = User::factory()->create(['role' => 'customer', 'status' => 'active']);
+        $farm = $producer->farms()->create(['farm_name' => 'Growing Farm', 'status' => 'active']);
+        $orderProduct = $farm->products()->create([
+            'name' => 'Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 10,
+            'quantity_posted' => 25,
+            'quantity_remaining' => 4,
+            'quantity_sold' => 21,
+            'status' => 'available',
+        ]);
+
+        foreach (range(1, 25) as $index) {
+            $farm->products()->create([
+                'name' => "Product {$index}",
+                'category' => 'Vegetables',
+                'price' => 10,
+                'quantity_posted' => 10,
+                'quantity_remaining' => 10,
+                'status' => 'available',
+            ]);
+        }
+
+        foreach (range(1, 21) as $index) {
+            $order = Order::create([
+                'customer_id' => $customer->id,
+                'farm_id' => $farm->id,
+                'total_amount' => 10,
+                'status' => $index === 1 ? 'pending' : 'confirmed',
+                'payment_status' => 'paid',
+            ]);
+            OrderItem::create([
+                'order_id' => $order->id,
+                'product_id' => $orderProduct->id,
+                'quantity' => 1,
+                'unit_price' => 10,
+                'subtotal' => 10,
+            ]);
+        }
+
+        $this->actingAs($producer)
+            ->get('/dashboard?products_page=2&orders_page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboards/Producer')
+                ->has('products', 1)
+                ->where('productPagination.currentPage', 2)
+                ->where('productPagination.total', 26)
+                ->has('orders', 1)
+                ->where('orderPagination.currentPage', 2)
+                ->where('orderPagination.total', 21)
+                ->where('stats.products', 26)
+                ->where('stats.orders', 21)
+                ->where('stats.pending_orders', 1)
+                ->where('stats.low_stock', 1)
+                ->where('stats.revenue', 210)
+                ->where('stats.unique_customers', 1)
+                ->where('customers.0.orders', 21)
+            );
+    }
+
+    public function test_customer_dashboard_paginates_products_and_orders(): void
+    {
+        $customer = User::factory()->create(['role' => 'customer', 'status' => 'active']);
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $farm = $producer->farms()->create(['farm_name' => 'Visible Farm', 'status' => 'active']);
+
+        foreach (range(1, 26) as $index) {
+            $farm->products()->create([
+                'name' => "Product {$index}",
+                'category' => $index > 24 ? 'Fruit' : 'Vegetables',
+                'price' => 10,
+                'quantity_posted' => 5,
+                'quantity_remaining' => 5,
+                'status' => 'available',
+            ]);
+        }
+
+        foreach (range(1, 12) as $index) {
+            Order::create([
+                'customer_id' => $customer->id,
+                'total_amount' => 10,
+                'status' => 'pending',
+                'payment_status' => 'pending',
+            ]);
+        }
+
+        $this->actingAs($customer)
+            ->get('/dashboard?products_page=2&orders_page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboards/Customer')
+                ->has('products', 2)
+                ->where('productPagination.currentPage', 2)
+                ->where('productPagination.total', 26)
+                ->where('marketplaceFilters.categories', ['Fruit', 'Vegetables'])
+                ->has('orders', 2)
+                ->where('orderPagination.currentPage', 2)
+                ->where('orderPagination.total', 12)
+                ->where('orderStats.total', 12)
+                ->where('orderStats.active', 12)
+                ->where('orderStats.total_spent', 120)
+            );
+    }
+
+    public function test_public_product_api_does_not_expose_producer_email(): void
+    {
+        $producer = User::factory()->create([
+            'role' => 'producer',
+            'status' => 'active',
+            'full_name' => 'Amina Grower',
+            'email' => 'amina@example.test',
+        ]);
+        $farm = $producer->farms()->create([
+            'farm_name' => 'Green Valley',
+            'status' => 'active',
+        ]);
+        $product = $farm->products()->create([
+            'name' => 'Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 80,
+            'quantity_posted' => 5,
+            'quantity_remaining' => 5,
+            'status' => 'available',
+        ]);
+
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonPath('products.0.producer.full_name', 'Amina Grower')
+            ->assertJsonMissingPath('products.0.producer.email');
+
+        $this->getJson("/api/products/{$product->id}")
+            ->assertOk()
+            ->assertJsonPath('product.producer.full_name', 'Amina Grower')
+            ->assertJsonMissingPath('product.producer.email');
+    }
+
+    public function test_administrator_role_can_manage_farms_and_products_through_the_api(): void
+    {
+        $administrator = User::factory()->create([
+            'role' => 'administrator',
+            'status' => 'active',
+        ]);
+        $producer = User::factory()->create([
+            'role' => 'producer',
+            'status' => 'active',
+        ]);
+        $farm = $producer->farms()->create([
+            'farm_name' => 'Managed Farm',
+            'status' => 'active',
+        ]);
+        $product = $farm->products()->create([
+            'name' => 'Managed Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 100,
+            'quantity_posted' => 10,
+            'quantity_remaining' => 10,
+            'status' => 'available',
+        ]);
+        $token = $administrator->createToken('administrator')->plainTextToken;
+
+        $this->withToken($token)->putJson("/api/farms/{$farm->id}", [
+            'status' => 'inactive',
+        ])->assertOk();
+
+        $this->withToken($token)->putJson("/api/products/{$product->id}", [
+            'status' => 'inactive',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('farms', ['id' => $farm->id, 'status' => 'inactive']);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'status' => 'inactive']);
+    }
+
+    public function test_customer_cannot_manage_another_farm_or_product_through_the_api(): void
+    {
+        $customer = User::factory()->create(['role' => 'customer', 'status' => 'active']);
+        $producer = User::factory()->create(['role' => 'producer', 'status' => 'active']);
+        $farm = $producer->farms()->create(['farm_name' => 'Private Farm', 'status' => 'active']);
+        $product = $farm->products()->create([
+            'name' => 'Private Tomatoes',
+            'category' => 'Vegetables',
+            'price' => 80,
+            'quantity_posted' => 5,
+            'quantity_remaining' => 5,
+            'status' => 'available',
+        ]);
+        $token = $customer->createToken('customer')->plainTextToken;
+
+        $this->withToken($token)->putJson("/api/farms/{$farm->id}", [
+            'status' => 'inactive',
+        ])->assertForbidden();
+
+        $this->withToken($token)->putJson("/api/products/{$product->id}", [
+            'status' => 'inactive',
+        ])->assertForbidden();
     }
 }

@@ -2,14 +2,40 @@
   import { Link, useForm } from "@inertiajs/svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
 
+  let { termsVersion = "" } = $props();
+  let selectedRole = $state(null);
   let form = useForm({
     full_name: "",
     email: "",
     phone: "",
     role: "customer",
     password: "",
-    password_confirmation: ""
+    password_confirmation: "",
+    accepted_terms: false,
+    terms_version: ""
   });
+
+  $effect(() => {
+    form.terms_version = termsVersion;
+  });
+
+  const roleInfo = {
+    customer: {
+      eyebrow: "Customer marketplace",
+      title: "Shop directly from local farms",
+      description: "Browse fresh listings, save favourites, place orders, track fulfilment, and leave service reviews.",
+    },
+    producer: {
+      eyebrow: "Producer workspace",
+      title: "Grow your farm business",
+      description: "Create a farm profile, publish listings, manage inventory and delivery, fulfil customer orders, and view sales analytics.",
+    },
+  };
+
+  function chooseRole(role) {
+    selectedRole = role;
+    form.role = role;
+  }
 
   function submit(event) {
     event.preventDefault();
@@ -20,7 +46,26 @@
 <PortalLayout title="Create account">
   <section class="auth-shell flex min-h-[calc(100vh-8.5rem)] items-center justify-center px-5 py-12 sm:py-16">
     <div class="auth-card w-full max-w-xl rounded-[1.75rem] border p-7 sm:p-10">
-      <p class="inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3 py-1.5 text-xs font-bold uppercase tracking-[.16em] text-[#438150]"><span aria-hidden="true">✦</span> Join the marketplace</p>
+      {#if !selectedRole}
+        <p class="inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3 py-1.5 text-xs font-bold uppercase tracking-[.16em] text-[#438150]"><span aria-hidden="true">✦</span> Join the marketplace</p>
+        <h1 class="mt-3 text-3xl font-bold tracking-tight">How will you use Modern Farms?</h1>
+        <p class="mt-2 leading-6 text-slate-600">Choose the workspace that matches your goal.</p>
+        <div class="mt-7 grid gap-3 sm:grid-cols-2">
+          {#each [{ value: "customer", icon: "⌑", label: "Customer", copy: "Discover farms and order fresh produce" }, { value: "producer", icon: "⌂", label: "Producer", copy: "Sell products and manage fulfilment" }] as option}
+            <button type="button" onclick={() => chooseRole(option.value)} class="group rounded-2xl border border-[#dce7df] bg-white p-5 text-left transition hover:-translate-y-0.5 hover:border-[#76a27f] hover:bg-[#f8faf6]">
+              <span class="grid size-11 place-items-center rounded-xl bg-[#e7f1df] text-xl text-[#176b3b]" aria-hidden="true">{option.icon}</span>
+              <span class="mt-4 block text-base font-extrabold text-[#173f2a]">{option.label}</span>
+              <span class="mt-1 block text-sm leading-5 text-slate-500">{option.copy}</span>
+              <span class="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#176b3b]">Continue <span aria-hidden="true">→</span></span>
+            </button>
+          {/each}
+        </div>
+        <p class="mt-7 border-t border-[#edf0e9] pt-6 text-center text-sm text-slate-600">Already registered? <Link href="/login" class="font-bold text-[#176b3b] hover:underline">Sign in</Link></p>
+      {:else}
+      <button type="button" onclick={() => { selectedRole = null; }} class="text-sm font-bold text-[#176b3b] hover:underline">← Change account type</button>
+      <p class="mt-3 inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3 py-1.5 text-xs font-bold uppercase tracking-[.16em] text-[#438150]"><span aria-hidden="true">✦</span> {roleInfo[selectedRole].eyebrow}</p>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight">{roleInfo[selectedRole].title}</h1>
+      <p class="mt-2 leading-6 text-slate-600">{roleInfo[selectedRole].description}</p>
       <h1 class="mt-3 text-3xl font-bold tracking-tight">Create your account</h1>
       <p class="mt-2 leading-6 text-slate-600">Choose how you want to use Modern Farms.</p>
 
@@ -73,6 +118,20 @@
             class="w-full rounded-xl border border-[#dce7df] bg-white px-4 py-3.5 outline-none placeholder:text-slate-400" />
         </div>
 
+        <div>
+          <label for="accepted_terms" class="flex items-start gap-3 text-sm leading-6 text-slate-600">
+            <input id="accepted_terms" bind:checked={form.accepted_terms} type="checkbox" required
+              aria-invalid={form.errors.accepted_terms ? "true" : undefined}
+              aria-describedby={form.errors.accepted_terms ? "terms-error" : undefined}
+              class="mt-1 size-4 shrink-0 accent-[#176b3b]" />
+            <span>I have read and agree to the <a href="/policies" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#176b3b] underline underline-offset-2">Terms and Conditions</a> and acknowledge the privacy summary.</span>
+          </label>
+          {#if form.errors.accepted_terms || form.errors.terms_version}
+            <p id="terms-error" class="mt-2 text-sm text-red-700" role="alert">{form.errors.accepted_terms ?? form.errors.terms_version}</p>
+          {/if}
+          <input type="hidden" bind:value={form.terms_version} />
+        </div>
+
         <button type="submit" disabled={form.processing}
           class="w-full rounded-xl bg-[#1b5d3a] px-5 py-3.5 font-bold text-white shadow-sm shadow-[#1b5d3a]/15 hover:-translate-y-0.5 hover:bg-[#12472d] disabled:cursor-wait disabled:opacity-60">
           {form.processing ? "Creating account…" : "Create account"}
@@ -82,6 +141,7 @@
       <p class="mt-7 border-t border-[#edf0e9] pt-6 text-center text-sm text-slate-600">
         Already registered? <Link href="/login" class="font-bold text-[#176b3b] hover:underline">Sign in</Link>
       </p>
+      {/if}
     </div>
   </section>
 </PortalLayout>

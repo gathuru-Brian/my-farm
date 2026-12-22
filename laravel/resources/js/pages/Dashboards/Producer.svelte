@@ -1,6 +1,7 @@
 <script>
   import { router, useForm } from "@inertiajs/svelte";
   import DashboardHelp from "../../components/DashboardHelp.svelte";
+  import DashboardPagination from "../../components/DashboardPagination.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import DashboardWelcome from "../../components/DashboardWelcome.svelte";
   import ProducerAnalyticsCharts from "../../components/ProducerAnalyticsCharts.svelte";
@@ -8,8 +9,9 @@
   import PortalLayout from "../../components/PortalLayout.svelte";
   import ProfileForm from "../../components/ProfileForm.svelte";
   import ReportPanel from "../../components/ReportPanel.svelte";
+  import ProductImage from "../../components/ProductImage.svelte";
 
-  let { auth, farms = [], products = [], orders = [], customers = [], conversations = [], reviews = [], analyticsByDay = [], stats = {}, flash } = $props();
+  let { auth, access = {}, farms = [], products = [], productPagination = {}, orders = [], orderPagination = {}, customers = [], customerPagination = {}, conversations = [], reviews = [], analyticsByDay = [], stats = {}, flash, errors = {} } = $props();
   let activeView = $state("overview");
   let farmForm = useForm({ farm_name: "", location: "", county: "", description: "" });
   let editingFarmId = $state(null);
@@ -32,13 +34,39 @@
   let confirmingPayments = $state({});
   let paymentErrors = $state({});
   let orderStatusErrors = $state({});
+  let selectedOrderId = $state(null);
+  let approvalDetailsOpen = $state(false);
+
+  const courierOptions = [
+    "G4S Courier",
+    "Wells Fargo Courier",
+    "Fargo Courier",
+    "Speedaf Express",
+    "DHL Express",
+    "FedEx",
+    "UPS",
+    "Aramex",
+    "Sendy",
+    "Glovo",
+    "Little Courier",
+    "Pickup Mtaani",
+    "County Delivery",
+    "Posta Kenya",
+    "Armstrong Aviation",
+    "Boresha",
+    "Modern Coast Courier",
+    "Manila Express",
+    "Farm / self delivery",
+  ];
 
   $effect(() => {
     for (const order of orders) {
       if (!deliveryForms[order.id]) {
+        const existingCourier = order.courier_name ?? "";
         deliveryForms[order.id] = useForm({
           delivery_fee: order.delivery_fee_quoted_at ? order.delivery_fee : "",
-          courier_name: order.courier_name ?? "",
+          courier_name: existingCourier && !courierOptions.includes(existingCourier) ? "__other__" : existingCourier,
+          courier_name_other: existingCourier && !courierOptions.includes(existingCourier) ? existingCourier : "",
           tracking_number: order.tracking_number ?? "",
           estimated_delivery_at: order.estimated_delivery_at ?? "",
         });
@@ -83,6 +111,7 @@
   };
 
   let pendingOrders = $derived(orders.filter((o) => o.status === "pending"));
+  let pendingOrderCount = $derived(Number(stats.pending_orders ?? pendingOrders.length));
   let recentOrders = $derived(orders.slice(0, 3));
   let unreadMessages = $derived(conversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0));
   let notifications = $derived([
@@ -101,14 +130,29 @@
     ...(unreadMessages ? [{ id: "messages", title: "Unread customer messages", detail: `${unreadMessages} conversation${unreadMessages === 1 ? "" : "s"} need a reply.`, view: "messages" }] : []),
   ]);
   let filteredOrders = $derived(orders.filter((o) => orderFilter === "all" || o.status === orderFilter));
-  let lowStock = $derived(products.filter((p) => p.status === "available" && p.quantity_remaining <= 5));
+  let selectedOrder = $derived(orders.find((order) => order.id === selectedOrderId) ?? null);
+  let lowStockProducts = $derived(stats.low_stock !== undefined
+    ? products.filter((product) => Number(product.quantity_remaining) <= Number(stats.low_stock))
+    : products.filter((product) => Number(product.quantity_remaining) <= 5));
+  let lowStock = $derived(
+    stats.low_stock !== undefined
+      ? products.filter((product) => Number(product.quantity_remaining) <= Number(stats.low_stock))
+      : products.filter((product) => Number(product.quantity_remaining) <= 5)
+  )    
   let initials = $derived((auth.user.full_name ?? "?").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase());
+  let firstName = $derived((auth.user.full_name ?? "").trim().split(/\s+/)[0] || "there");
+  let greeting = $derived.by(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  });
 
   let tabs = $derived([
     { view: "overview", label: "Overview", icon: "⌂" },
     { view: "farms", label: "Farms", icon: "⌘" },
     { view: "inventory", label: "Inventory", icon: "▦", badge: lowStock.length || null, tone: "bg-red-500 text-white" },
-    { view: "orders", label: "Orders", icon: "▤", badge: pendingOrders.length || null, tone: "bg-amber-400 text-amber-950", count: stats.orders ?? orders.length },
+    { view: "orders", label: "Orders", icon: "▤", badge: stats.pending_orders || null, tone: "bg-amber-400 text-amber-950", count: stats.orders ?? orders.length },
     { view: "customers", label: "Customers", icon: "♙" },
     { view: "analytics", label: "Analytics", icon: "◷" },
     { view: "reports", label: "Reports", icon: "▤" },
@@ -116,7 +160,15 @@
     { view: "profile", label: "Profile", icon: "◎" },
     { view: "settings", label: "Settings", icon: "⚙" },
     { view: "help", label: "Help & guides", icon: "?" }
-  ]);
+  ].filter((tab) => {
+    if (["overview", "profile", "settings", "help"].includes(tab.view)) return true;
+    if (tab.view === "farms") return access.farms;
+    if (tab.view === "inventory") return access.inventory;
+    if (tab.view === "orders" || tab.view === "customers") return access.orders;
+    if (tab.view === "messages") return access.messages;
+    if (tab.view === "analytics" || tab.view === "reports") return access.analytics;
+    return true;
+  }));
 
   let statCards = $derived([
     { label: "Products", value: stats.products ?? 0, icon: icons.box, tile: "bg-indigo-100", stroke: "#4338ca", view: "inventory" },
@@ -124,6 +176,19 @@
     { label: "Orders", value: stats.orders ?? 0, icon: icons.receipt, tile: "bg-teal-100", stroke: "#0f766e", view: "orders" },
     { label: "Pending orders", value: stats.pending_orders ?? pendingOrders.length, icon: icons.clock, tile: "bg-amber-100", stroke: "#b45309", view: "orders", alert: (stats.pending_orders ?? pendingOrders.length) > 0, sub: "Waiting for your approval" }
   ]);
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+
+    if (!approvalDetailsOpen) return;
+
+    const handleKeydown = (event) => {
+      if (event.key === "Escape") closeOrderDetails();
+    };
+
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  });
 
   $effect(() => {
     if (typeof window === "undefined") return;
@@ -392,12 +457,34 @@
     saveInventory(product);
   }
 
+  function openOrderDetails(order) {
+    selectedOrderId = order.id;
+    approvalDetailsOpen = true;
+  }
+
+  function closeOrderDetails() {
+    approvalDetailsOpen = false;
+  }
+
+  function approveSelectedOrder() {
+    if (!selectedOrder) return;
+    setOrderStatus(selectedOrder, "confirmed");
+  }
+
+  function declineSelectedOrder() {
+    if (!selectedOrder) return;
+    setOrderStatus(selectedOrder, "cancelled");
+  }
+
   function setOrderStatus(order, status) {
     if (updating[order.id]) return; // ignore repeat clicks while a request is in flight
     updating[order.id] = true;
     delete orderStatusErrors[order.id];
     router.post(`/dashboard/orders/${order.id}/status`, { status }, {
       preserveScroll: true,
+      onSuccess: () => {
+        if (selectedOrderId === order.id) closeOrderDetails();
+      },
       onError: (errors) => {
         orderStatusErrors[order.id] = Object.values(errors)[0] ?? "The order status could not be updated.";
       },
@@ -408,6 +495,14 @@
   function saveDeliveryDetails(order) {
     const form = deliveryForms[order.id];
     if (!form || updating[order.id]) return;
+
+    form.courier_name = form.courier_name === "__other__"
+      ? form.courier_name_other.trim()
+      : form.courier_name;
+
+    if (form.courier_name === "") {
+      form.courier_name = null;
+    }
 
     updating[order.id] = true;
     form.post(`/dashboard/orders/${order.id}/status`, {
@@ -437,13 +532,13 @@
 
 <PortalLayout title="Producer dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
   <section class="dashboard-shell mx-auto max-w-7xl space-y-5 px-5 py-6 lg:px-8 lg:py-8" data-dashboard-role="producer">
-    <DashboardWelcome compact accent="producer" eyebrow="Producer portal" title={`Welcome, ${auth.user.full_name}`} description="Manage your farms, products, inventory and customer orders">
+    <DashboardWelcome compact accent="producer" eyebrow="Producer portal" title={`${greeting}, ${firstName}`} description="Manage your farms, products, inventory and customer orders">
       {#snippet children()}
         {#if auth.user.status === "active"}
-          {#if pendingOrders.length > 0}
+          {#if pendingOrderCount > 0}
             <button type="button" onclick={() => (activeView = "orders")} class="w-full rounded-2xl border border-amber-200/30 bg-amber-300 px-5 py-3.5 text-left text-sm font-extrabold text-amber-950 shadow-lg transition hover:bg-amber-200 sm:w-auto">
               <span class="block text-xs font-bold uppercase tracking-wide text-amber-900/70">Action needed</span>
-              <span class="mt-1 block">{pendingOrders.length} new order{pendingOrders.length === 1 ? "" : "s"} to approve <span aria-hidden="true">→</span></span>
+              <span class="mt-1 block">{pendingOrderCount} new order{pendingOrderCount === 1 ? "" : "s"} to approve <span aria-hidden="true">→</span></span>
             </button>
           {:else}
             <p class="inline-flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.09] px-4 py-3 text-sm font-semibold text-green-50">
@@ -484,6 +579,20 @@
         </div>
       </div>
     {:else if activeView === "overview"}
+      <section class="mt-5 overflow-hidden rounded-2xl border border-[#dbe7dc] bg-[#173f2a] text-white">
+        <div class="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#c6df9e]">Farm command center</p>
+            <h2 class="mt-2 max-w-2xl text-2xl font-extrabold tracking-tight sm:text-3xl">Turn today’s harvest into clearer decisions.</h2>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-green-50/80">Approve customer orders, keep listings stocked, and watch sales and inventory move in one focused workspace.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 lg:justify-end">
+            <button type="button" class="rounded-xl bg-[#c6df9e] px-4 py-2.5 text-sm font-extrabold text-[#173f2a] transition hover:bg-white" onclick={() => (activeView = "orders")}>Manage orders</button>
+            <button type="button" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/15" onclick={() => (activeView = "inventory")}>Update inventory</button>
+          </div>
+        </div>
+      </section>
+
       <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {#each statCards as s}
           <button type="button" onclick={() => (activeView = s.view)} class={`${card} min-h-20 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-xl ${s.alert ? "ring-2 ring-amber-300" : ""}`}>
@@ -492,6 +601,10 @@
             {#if s.sub}<p class="mt-0.5 text-xs text-slate-500">{s.sub}</p>{/if}
           </button>
         {/each}
+      </div>
+
+      <div class="mt-3">
+        <ProducerAnalyticsCharts data={analyticsByDay.slice(-30)} {products} />
       </div>
 
       <div class="mt-3 grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
@@ -511,11 +624,7 @@
                 <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div class="min-w-0"><p class="font-bold">#{order.id} · {order.customer_name ?? "Customer"}</p><p class="text-sm text-slate-500">{order.items.length} item{order.items.length === 1 ? "" : "s"} · {currency.format(order.total_amount)}</p></div>
                   <div class="flex flex-wrap gap-2">
-                    {#if order.delivery_mode === "pickup" || order.delivery_fee_accepted_at}
-                      <button type="button" class={btnPrimary} disabled={updating[order.id]} onclick={() => setOrderStatus(order, "confirmed")}>{updating[order.id] ? "Updating…" : "Accept"}</button>
-                    {:else}
-                      <button type="button" class={btnPrimary} onclick={() => (activeView = "orders")}>Add delivery quote</button>
-                    {/if}
+                    <button type="button" class={btnPrimary} onclick={() => openOrderDetails(order)}>Review details</button>
                     <button type="button" class={btnDanger} disabled={updating[order.id]} onclick={() => setOrderStatus(order, "cancelled")}>Decline</button>
                   </div>
                   {#if order.delivery_mode !== "pickup" && !order.delivery_fee_accepted_at}
@@ -632,12 +741,14 @@
       <div class="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <article class={`${card} overflow-hidden`}>
           <div class="border-b border-slate-100 p-6"><h2 class="text-2xl font-bold tracking-tight">Inventory</h2><p class="mt-1 text-sm text-slate-500">Update stock levels and marketplace availability.</p></div>
-          {#if products.length === 0}
+          {#if (stats.products ?? products.length) === 0}
             <p class="p-8 text-center text-sm text-slate-600">Add a farm before creating product listings.</p>
+          {:else if products.length === 0}
+            <p class="p-8 text-center text-sm text-slate-600">No inventory on this page. Use the page controls to return to available listings.</p>
           {:else}
             <div class="overflow-x-auto">
               <table class="w-full min-w-[720px] text-left text-sm">
-                <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-6 py-3.5 font-semibold">Product</th><th class="px-6 py-3.5 font-semibold">Price</th><th class="px-6 py-3.5 font-semibold">Stock</th><th class="px-6 py-3.5 font-semibold">Status</th><th class="px-6 py-3.5 font-semibold">Actions</th></tr></thead>
+                <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Product</th><th scope="col" class="px-6 py-3.5 font-semibold">Price</th><th scope="col" class="px-6 py-3.5 font-semibold">Stock</th><th scope="col" class="px-6 py-3.5 font-semibold">Status</th><th scope="col" class="px-6 py-3.5 font-semibold">Actions</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                   {#each products as product (product.id)}
                     <tr class="transition hover:bg-[#fafcf9]">
@@ -677,6 +788,14 @@
               </table>
             </div>
           {/if}
+          <div class="px-6 pb-5">
+            <DashboardPagination
+              pagination={productPagination}
+              pageKey="products_page"
+              label="Inventory"
+              only={["products", "productPagination", "stats"]}
+            />
+          </div>
         </article>
         <div class="grid gap-6">
         <form onsubmit={saveProduct} class={`${card} p-6`}>
@@ -745,14 +864,16 @@
     {:else if activeView === "orders"}
       <section class="mt-8">
         <h2 class="text-2xl font-bold tracking-tight">Customer orders</h2>
-        <p class="mt-1 text-sm text-slate-500">You approve and fulfil orders for your products. Move each order forward as it progresses.</p>
+        <p class="mt-1 text-sm text-slate-500">You approve and fulfil orders for your products. Move each order forward as it progresses. Status filters apply to this page.</p>
         <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter orders by status">
           {#each ["all", ...progress, "cancelled"] as st}
             <button type="button" aria-pressed={orderFilter === st} onclick={() => (orderFilter = st)} class={`rounded-full px-3.5 py-1.5 text-sm font-semibold capitalize transition ${orderFilter === st ? "bg-[#176b3b] text-white" : "border border-[#d6e0d8] bg-white text-slate-600 hover:border-[#438150]"}`}>{st}</button>
           {/each}
         </div>
-        {#if orders.length === 0}
+        {#if (stats.orders ?? orders.length) === 0}
           <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-sm text-slate-600">Orders for your products will appear here.</div>
+        {:else if orders.length === 0}
+          <div class="mt-5 rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-12 text-center text-sm text-slate-600">No orders on this page. Use the page controls to view another part of your history.</div>
         {:else}
           <div class="mt-5 space-y-5">
             {#each filteredOrders as order (order.id)}
@@ -810,7 +931,16 @@
                         {#if deliveryForm.errors.delivery_fee}<span class="mt-1 block text-xs text-red-700" role="alert">{deliveryForm.errors.delivery_fee}</span>{/if}
                       </label>
                       <label class={lbl}>Courier
-                        <input type="text" maxlength="150" bind:value={deliveryForm.courier_name} class={field} aria-invalid={deliveryForm.errors.courier_name ? "true" : undefined} />
+                        <select bind:value={deliveryForm.courier_name} class={field} aria-invalid={deliveryForm.errors.courier_name ? "true" : undefined}>
+                          <option value="">Not assigned</option>
+                          {#each courierOptions as courier}
+                            <option value={courier}>{courier}</option>
+                          {/each}
+                          <option value="__other__">Other delivery company</option>
+                        </select>
+                        {#if deliveryForm.courier_name === "__other__"}
+                          <input type="text" maxlength="150" bind:value={deliveryForm.courier_name_other} placeholder="Enter delivery company name" class={field} aria-label="Other delivery company" />
+                        {/if}
                         {#if deliveryForm.errors.courier_name}<span class="mt-1 block text-xs text-red-700" role="alert">{deliveryForm.errors.courier_name}</span>{/if}
                       </label>
                       <label class={lbl}>Tracking number
@@ -839,7 +969,12 @@
                   <a href={`/dashboard/orders/${order.id}/receipt`} class="rounded-xl border border-[#d6e0d8] bg-white px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5]">Download receipt (PDF)</a>
                 </div>
                 {#if orderStatusErrors[order.id]}<p class="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{orderStatusErrors[order.id]}</p>{/if}
-                {#if nextStatuses[order.status]}
+                {#if order.status === "pending"}
+                  <div class="mt-4 flex flex-wrap justify-end gap-2">
+                    <button type="button" class={btnPrimary} onclick={() => openOrderDetails(order)}>Review full order</button>
+                    <button type="button" class={btnDanger} disabled={updating[order.id]} onclick={() => setOrderStatus(order, "cancelled")}>Decline</button>
+                  </div>
+                {:else if nextStatuses[order.status]}
                   <div class="mt-4 flex flex-wrap justify-end gap-2">
                     {#each nextStatuses[order.status] as status}
                       <button type="button" class={status === "cancelled" ? btnDanger : btnPrimary} disabled={updating[order.id]} onclick={() => setOrderStatus(order, status)}>{updating[order.id] ? "Updating…" : labelFor(order, status)}</button>
@@ -852,6 +987,12 @@
             {/each}
           </div>
         {/if}
+        <DashboardPagination
+          pagination={orderPagination}
+          pageKey="orders_page"
+          label="Order history"
+          only={["orders", "orderPagination", "stats"]}
+        />
       </section>
     {:else if activeView === "reports"}
       <section class="mt-8">
@@ -869,7 +1010,7 @@
         {:else}
           <div class={`${card} mt-5 overflow-x-auto`}>
             <table class="w-full min-w-[650px] text-left text-sm">
-              <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-6 py-3.5 font-semibold">Customer</th><th class="px-6 py-3.5 font-semibold">Orders</th><th class="px-6 py-3.5 font-semibold">Order value</th></tr></thead>
+              <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Customer</th><th scope="col" class="px-6 py-3.5 font-semibold">Orders</th><th scope="col" class="px-6 py-3.5 font-semibold">Order value</th></tr></thead>
               <tbody class="divide-y divide-slate-100">
                 {#each customers as customer (customer.id)}
                   <tr class="transition hover:bg-[#fafcf9]"><td class="px-6 py-4"><div class="flex items-center gap-3"><span class="grid size-9 place-items-center rounded-full bg-blue-100 font-bold text-blue-800" aria-hidden="true">{customer.name?.[0] ?? "?"}</span><div><p class="font-semibold">{customer.name}</p><p class="text-xs text-slate-500">{customer.email ?? "Email not provided"}</p></div></div></td><td class="px-6 py-4 font-semibold">{customer.orders}</td><td class="px-6 py-4 font-semibold">{currency.format(customer.total_value)}</td></tr>
@@ -878,6 +1019,12 @@
             </table>
           </div>
         {/if}
+        <DashboardPagination
+          pagination={customerPagination}
+          pageKey="customers_page"
+          label="Customer list"
+          only={["customers", "customerPagination"]}
+        />
       </section>
     {:else if activeView === "analytics"}
       <section class="mt-8">
@@ -944,4 +1091,61 @@
       </div>
     </div>
   </section>
+  {#if approvalDetailsOpen && selectedOrder}
+    <div class="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) closeOrderDetails(); }}>
+      <div class="max-h-[96vh] w-full max-w-5xl overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-3xl" role="dialog" aria-modal="true" aria-labelledby="order-details-title">
+        <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
+          <div><p class="text-xs font-bold uppercase tracking-[0.14em] text-[#568268]">Order review</p><h2 id="order-details-title" class="mt-1 text-xl font-extrabold tracking-tight text-[#173f2a] sm:text-2xl">Order #{selectedOrder.id}</h2></div>
+          <button type="button" class="grid size-10 shrink-0 place-items-center rounded-full border border-slate-200 text-xl text-slate-500 transition hover:bg-slate-50" aria-label="Close order details" onclick={closeOrderDetails}>×</button>
+        </header>
+        <div class="px-5 py-5 sm:px-7 sm:py-6">
+          <div class="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
+            <div class="space-y-4">
+              <article class={`${card} p-5`}>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div><p class="text-sm font-semibold text-slate-500">Customer</p><h3 class="mt-1 text-lg font-bold text-[#173f2a]">{selectedOrder.customer_name ?? "Customer"}</h3></div>
+                  <span class={`rounded-full px-3 py-1 text-xs font-bold capitalize ${badgeClass(selectedOrder.status)}`}>{selectedOrder.status}</span>
+                </div>
+                <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                  <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Placed</dt><dd class="mt-1 font-semibold text-slate-700">{formatDate(selectedOrder.created_at)}</dd></div>
+                  <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Delivery address</dt><dd class="mt-1 font-semibold text-slate-700">{selectedOrder.delivery_address || "Not provided"}</dd></div>
+                  <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Delivery mode</dt><dd class="mt-1 font-semibold capitalize text-slate-700">{selectedOrder.delivery_mode}</dd></div>
+                  <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Payment</dt><dd class="mt-1 font-semibold capitalize text-slate-700">{selectedOrder.payment_method.replaceAll("_", " ")}</dd></div>
+                </dl>
+              </article>
+              <article class={`${card} p-5`}>
+                <div class="flex items-center justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[0.14em] text-[#568268]">Products</p><h3 class="mt-1 text-lg font-bold">{selectedOrder.items.length} item{selectedOrder.items.length === 1 ? "" : "s"} to fulfil</h3></div><p class="text-sm font-bold text-slate-500">{currency.format(selectedOrder.total_amount)} products</p></div>
+                <div class="mt-4 space-y-3">
+                  {#each selectedOrder.items as item (item.product_id)}
+                    <div class="flex gap-3 rounded-xl border border-slate-100 p-3 sm:items-center">
+                      <ProductImage src={item.image} name={item.name} category={item.category ?? ""} className="size-16 shrink-0 rounded-lg sm:size-20" imageClassName="rounded-lg" />
+                      <div class="min-w-0 flex-1"><p class="font-bold text-[#173f2a]">{item.name}</p><p class="mt-1 text-sm text-slate-500">{item.quantity} {item.unit} × {currency.format(item.price)}</p>{#if item.category}<p class="mt-1 text-xs text-slate-400">{item.category}</p>{/if}</div>
+                      <p class="shrink-0 font-extrabold text-[#173f2a]">{currency.format(item.subtotal)}</p>
+                    </div>
+                  {/each}
+                </div>
+              </article>
+            </div>
+            <aside class="space-y-4">
+              <article class={`${card} p-5`}>
+                <h3 class="font-bold">Fulfilment summary</h3>
+                <dl class="mt-4 space-y-3 text-sm">
+                  <div class="flex items-center justify-between gap-4"><dt class="text-slate-500">Products</dt><dd class="font-semibold">{currency.format(selectedOrder.total_amount)}</dd></div>
+                  <div class="flex items-center justify-between gap-4"><dt class="text-slate-500">Delivery</dt><dd class="font-semibold">{selectedOrder.delivery_fee_quoted_at ? currency.format(selectedOrder.delivery_fee) : "Quote pending"}</dd></div>
+                  <div class="border-t border-slate-100 pt-3 flex items-center justify-between gap-4"><dt class="font-bold text-[#173f2a]">Total due</dt><dd class="text-lg font-extrabold text-[#173f2a]">{currency.format(selectedOrder.total_amount + Number(selectedOrder.delivery_fee))}</dd></div>
+                </dl>
+                {#if selectedOrder.delivery_mode === "pickup"}<p class="mt-4 rounded-xl bg-green-50 p-3 text-xs font-semibold text-green-800">Pickup order: no delivery fee is required.</p>{:else if selectedOrder.delivery_fee_accepted_at}<p class="mt-4 rounded-xl bg-green-50 p-3 text-xs font-semibold text-green-800">Customer accepted the quoted delivery fee.</p>{:else}<p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">The customer must accept the delivery quote before this order can be approved.</p>{/if}
+                {#if selectedOrder.payment_status}<p class="mt-3 text-xs text-slate-500">Payment status: <span class="font-bold capitalize text-slate-700">{selectedOrder.payment_status.replaceAll("_", " ")}</span></p>{/if}
+              </article>
+              {#if orderStatusErrors[selectedOrder.id]}<p class="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{orderStatusErrors[selectedOrder.id]}</p>{/if}
+              <div class="sticky bottom-0 grid gap-2 rounded-2xl border border-slate-100 bg-white p-3 shadow-lg">
+                {#if selectedOrder.delivery_mode !== "pickup" && !selectedOrder.delivery_fee_accepted_at}<button type="button" class={btnPrimary} onclick={() => { closeOrderDetails(); activeView = "orders"; }}>Add or review delivery quote</button>{:else}<button type="button" class={btnPrimary} disabled={updating[selectedOrder.id]} onclick={approveSelectedOrder}>{updating[selectedOrder.id] ? "Approving…" : "Approve order"}</button>{/if}
+                <button type="button" class={btnDanger} disabled={updating[selectedOrder.id]} onclick={declineSelectedOrder}>{updating[selectedOrder.id] ? "Updating…" : "Decline order"}</button>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
 </PortalLayout>

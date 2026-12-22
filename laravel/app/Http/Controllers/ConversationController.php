@@ -14,7 +14,7 @@ class ConversationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $customer = $request->user();
-        abort_unless($customer->role === 'customer' && $customer->status === 'active', 403);
+        abort_unless($customer->role === 'customer' && $customer->status === 'active' && $customer->hasPermission('messages'), 403);
 
         $data = $request->validate(['producer_id' => ['required', 'integer', 'exists:users,id']]);
         $producer = User::query()
@@ -36,7 +36,7 @@ class ConversationController extends Controller
     public function send(Request $request, Conversation $conversation): RedirectResponse
     {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['customer', 'producer'], true) && $user->status === 'active', 403);
+        abort_unless(in_array($user->role, ['customer', 'producer'], true) && $user->status === 'active' && $user->hasPermission('messages'), 403);
         $this->authorizeParticipant($conversation, $user);
         $peer = $user->role === 'customer' ? $conversation->producer : $conversation->customer;
         abort_unless($peer?->status === 'active', 403, 'This account is not available for messaging.');
@@ -60,7 +60,9 @@ class ConversationController extends Controller
     {
         $user = $request->user();
         abort_unless(
-            in_array($user->role, ['customer', 'producer'], true) && $user->status === 'active',
+            in_array($user->role, ['customer', 'producer'], true)
+                && $user->status === 'active'
+                && $user->hasPermission('messages'),
             403,
         );
         $this->authorizeParticipant($conversation, $user);

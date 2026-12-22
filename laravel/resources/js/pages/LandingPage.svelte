@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { Link } from "@inertiajs/svelte";
   import SiteHeader from "../components/SiteHeader.svelte";
   import SiteFooter from "../components/SiteFooter.svelte";
@@ -10,11 +10,21 @@
   let videoEnabled = $state(false);
   let videoPlaying = $state(false);
   let videoError = $state(false);
+  let searchTerm = $state("");
+  let selectedCategory = $state("All");
   let liveStats = $derived([
     { value: stats.farmers ?? 0, label: "Active producers" },
     { value: stats.farms ?? 0, label: "Active farms" },
     { value: stats.products ?? 0, label: "Available products" },
   ]);
+  let listingCategories = $derived([...new Set(featured.map((product) => product.category).filter(Boolean))].sort());
+  let filteredFeatured = $derived(featured.filter((product) => {
+    const query = searchTerm.trim().toLowerCase();
+    const searchableDetails = [product.name, product.category, product.farm, product.place].join(" ").toLowerCase();
+
+    return (selectedCategory === "All" || product.category === selectedCategory)
+      && (!query || searchableDetails.includes(query));
+  }));
 
   const platformBenefits = [
     { title: "Know what you're buying", text: "Explore product details and see the farm and producer behind each listing.", icon: "⌕" },
@@ -71,6 +81,11 @@
   });
 
   async function toggleHeroVideo() {
+    if (!videoEnabled) {
+      videoEnabled = true;
+      await tick();
+    }
+
     if (!heroVideo) return;
 
     if (videoPlaying) {
@@ -157,18 +172,16 @@
       </div>
     </div>
 
-    {#if videoEnabled}
-      <button
-        type="button"
-        onclick={toggleHeroVideo}
-        aria-label={videoPlaying ? "Pause background video" : "Play background video"}
-        aria-pressed={videoPlaying}
-        class="absolute bottom-8 left-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/30 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:bottom-12 md:left-8"
-      >
-        <span aria-hidden="true">{videoPlaying ? "Ⅱ" : "▶"}</span>
-        {videoPlaying ? "Pause motion" : "Play farm video"}
-      </button>
-    {/if}
+    <button
+      type="button"
+      onclick={toggleHeroVideo}
+      aria-label={videoPlaying ? "Pause background video" : "Play background video"}
+      aria-pressed={videoPlaying}
+      class="absolute bottom-8 left-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/30 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:bottom-12 md:left-8"
+    >
+      <span aria-hidden="true">{videoPlaying ? "Ⅱ" : "▶"}</span>
+      {videoPlaying ? "Pause motion" : "Play farm video"}
+    </button>
     {#if videoError}
       <p class="absolute bottom-20 left-5 max-w-xs rounded-lg bg-black/60 px-3 py-2 text-xs text-white" role="status">The background video could not load. The farm image is still available.</p>
     {/if}
@@ -274,9 +287,37 @@
       </div>
 
       <!-- Featured product cards -->
-      <h3 class="mt-16 text-2xl font-bold tracking-tight text-[#173026]">Fresh this week</h3>
-      <div class="mt-6 grid gap-6 md:grid-cols-3">
-        {#each featured as p (p.id)}
+      <div class="mt-16 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h3 class="text-2xl font-bold tracking-tight text-[#173026]">Available from local farms</h3>
+          <p class="mt-2 text-sm text-slate-500">Search by product, farm, or location.</p>
+        </div>
+        <label class="w-full sm:max-w-sm">
+          <span class="sr-only">Search available produce</span>
+          <input
+            bind:value={searchTerm}
+            type="search"
+            placeholder="Try tomatoes or Kiambu"
+            class="w-full rounded-xl border border-[#cbd9ce] bg-white px-4 py-3 text-sm text-[#173026] outline-none transition placeholder:text-slate-400 focus:border-[#438150] focus:ring-2 focus:ring-[#438150]/20"
+          />
+        </label>
+      </div>
+      {#if listingCategories.length > 0}
+        <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter produce by category">
+          {#each ["All", ...listingCategories] as category}
+            <button
+              type="button"
+              aria-pressed={selectedCategory === category}
+              onclick={() => (selectedCategory = category)}
+              class="rounded-full border px-4 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#438150] {selectedCategory === category ? 'border-[#173f2a] bg-[#173f2a] text-white' : 'border-[#d7e2d6] bg-white text-[#31513a] hover:border-[#438150]'}"
+            >
+              {category}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div id="featured-products" class="mt-6 grid gap-6 md:grid-cols-3" aria-live="polite">
+        {#each filteredFeatured as p (p.id)}
           <Link href={`/products/${p.id}`} class="group overflow-hidden rounded-3xl border border-[#e1e9de] bg-[#fbfcf8] shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
             <div class="relative h-56 overflow-hidden bg-gradient-to-br from-[#d8e9b8] to-[#9cc27a]">
               <span class="absolute inset-0 grid place-items-center text-7xl opacity-50" aria-hidden="true">{p.icon}</span>
@@ -293,9 +334,18 @@
             </div>
           </Link>
         {:else}
-          <div class="col-span-full rounded-3xl border border-dashed border-[#cbd9ce] bg-white p-10 text-center">
-            <p class="font-semibold text-[#1b3527]">Fresh listings are coming soon</p>
-            <p class="mt-2 text-sm text-slate-500">Approved farms and available products will appear here.</p>
+          <div class="col-span-full rounded-2xl border border-dashed border-[#cbd9ce] bg-white p-10 text-center">
+            <p class="font-semibold text-[#1b3527]">{searchTerm || selectedCategory !== "All" ? "No matching produce found" : "Fresh listings are coming soon"}</p>
+            <p class="mt-2 text-sm text-slate-500">{searchTerm || selectedCategory !== "All" ? "Try a different search or category." : "Approved farms and available products will appear here."}</p>
+            {#if searchTerm || selectedCategory !== "All"}
+              <button
+                type="button"
+                class="mt-4 font-semibold text-[#28623a] underline underline-offset-2"
+                onclick={() => { searchTerm = ""; selectedCategory = "All"; }}
+              >
+                Clear filters
+              </button>
+            {/if}
           </div>
         {/each}
       </div>

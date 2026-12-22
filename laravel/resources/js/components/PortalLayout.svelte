@@ -115,10 +115,49 @@
     </div>
   </header>
   <main class="flex-1">{@render children?.()}</main>
-  <footer class="portal-footer">
-    <div class="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-      <img src="/images/modern-farms-logo.svg" alt="Modern Farms" class="h-9 w-auto self-start" />
-      <p>Good food starts with good farms.</p>
-    </div>
+  <footer class="portal-footer border-t border-[#e3ebe5] bg-white">
+    {#if user}
+      {@const workspaceLabel = user.role === "administrator" || user.role === "admin" ? "Admin" : user.role === "producer" ? "Producer" : "Customer"}
+      {@const guideHref = user.role === "producer" ? "/producer-guide" : "/buyer-guide"}
+      <div class="mx-auto max-w-7xl px-5 py-8 lg:px-8">
+        <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
+            <a href="/" class="inline-flex rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#176b3b]">
+              <img src="/images/modern-farms-logo.svg" alt="Modern Farms" class="h-10 w-auto" />
+            </a>
+            <p class="mt-3 max-w-xs text-sm leading-6 text-slate-600">Good food starts with good farms. A clearer way to grow, buy, and share fresh produce.</p>
+          </div>
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#31533d]">Your workspace</h2>
+            <p class="mt-3 text-sm font-semibold text-[#173f2a]">{workspaceLabel} dashboard</p>
+            <p class="mt-1 text-sm text-slate-500">Signed in as {user.full_name}</p>
+          </div>
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#31533d]">Quick links</h2>
+            <ul class="mt-3 space-y-2 text-sm">
+              <li><Link href="/dashboard" class="text-slate-600 transition hover:text-[#176b3b] hover:underline">Dashboard home</Link></li>
+              <li><Link href={guideHref} class="text-slate-600 transition hover:text-[#176b3b] hover:underline">{workspaceLabel === "Producer" ? "Producer guide" : "Buyer guide"}</Link></li>
+              <li><Link href="/marketplace-standards" class="text-slate-600 transition hover:text-[#176b3b] hover:underline">Marketplace standards</Link></li>
+            </ul>
+          </div>
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-[0.14em] text-[#31533d]">Help & information</h2>
+            <ul class="mt-3 space-y-2 text-sm">
+              <li><Link href="/contact" class="text-slate-600 transition hover:text-[#176b3b] hover:underline">Contact support</Link></li>
+              <li><Link href="/policies" class="text-slate-600 transition hover:text-[#176b3b] hover:underline">Policies and privacy</Link></li>
+            </ul>
+          </div>
+        </div>
+        <div class="mt-7 flex flex-col gap-2 border-t border-[#edf1ec] pt-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} Modern Farms. Built for Kenya’s farming community.</p>
+          <p>Fresh produce. Stronger farm connections.</p>
+        </div>
+      </div>
+    {:else}
+      <div class="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-8">
+        <img src="/images/modern-farms-logo.svg" alt="Modern Farms" class="h-9 w-auto self-start" />
+        <p>Good food starts with good farms.</p>
+      </div>
+    {/if}
   </footer>
 </div>

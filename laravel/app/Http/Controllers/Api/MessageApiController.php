@@ -17,7 +17,7 @@ class MessageApiController extends Controller
 
     public function producers(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'customer', 403, 'Only customers can browse producers to message');
+        abort_unless($request->user()->role === 'customer' && $request->user()->hasPermission('messages'), 403, 'Messaging is restricted for this account');
 
         $producers = User::query()
             ->where('role', 'producer')
@@ -43,7 +43,7 @@ class MessageApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['customer', 'producer'], true), 403, 'Only customers and producers can use direct messages');
+        abort_unless(in_array($user->role, ['customer', 'producer'], true) && $user->hasPermission('messages'), 403, 'Messaging is restricted for this account');
         $column = $user->role === 'customer' ? 'customer_id' : 'producer_id';
 
         $conversations = Conversation::where($column, $user->id)
@@ -58,7 +58,7 @@ class MessageApiController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->role === 'customer', 403, 'Only customers can start a producer conversation');
+        abort_unless($user->role === 'customer' && $user->hasPermission('messages'), 403, 'Messaging is restricted for this account');
         abort_unless($user->status === 'active', 403, 'Your account is not active');
         $data = $request->validate(['producer_id' => ['required', 'integer']]);
 
@@ -83,6 +83,7 @@ class MessageApiController extends Controller
     public function show(Request $request, Conversation $conversation): JsonResponse
     {
         $user = $request->user();
+        abort_unless(in_array($user->role, ['customer', 'producer'], true) && $user->hasPermission('messages'), 403, 'Messaging is restricted for this account');
         $this->authorizeParticipant($conversation, $user);
 
         $messages = $conversation->messages()->with('sender')->oldest()->get();
@@ -108,7 +109,9 @@ class MessageApiController extends Controller
     {
         $user = $request->user();
         abort_unless(
-            in_array($user->role, ['customer', 'producer'], true) && $user->status === 'active',
+            in_array($user->role, ['customer', 'producer'], true)
+                && $user->status === 'active'
+                && $user->hasPermission('messages'),
             403,
             'Your account cannot send direct messages'
         );
