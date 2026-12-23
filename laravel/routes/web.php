@@ -37,7 +37,7 @@ Route::get('/', function () {
             ->where('status', 'active')
             ->whereHas('producer', fn ($producers) => $producers->where('status', 'active')))
         ->latest()
-        ->limit(6)
+        ->limit(10)
         ->get()
         ->map(fn (Product $product): array => [
             'id' => $product->id,

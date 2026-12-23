@@ -46,7 +46,26 @@
 
 <PortalLayout title="Create account">
   <section class="auth-shell flex min-h-[calc(100vh-8.5rem)] items-center justify-center px-5 py-12 sm:py-16">
-    <div class="auth-card w-full max-w-xl rounded-[1.75rem] border p-7 sm:p-10">
+    <div class="auth-card grid w-full max-w-6xl overflow-hidden rounded-[2rem] border lg:grid-cols-[0.85fr_1.15fr]">
+      <aside class="relative hidden overflow-hidden bg-gradient-to-br from-[#073c29] via-[#0a4b32] to-[#176b3b] p-10 text-white lg:flex lg:min-h-[720px] lg:flex-col lg:justify-between">
+        <div class="pointer-events-none absolute -right-20 -top-16 size-72 rounded-full border border-white/10"></div>
+        <div class="pointer-events-none absolute -bottom-32 -left-20 size-80 rounded-full bg-[#9bd65a]/10 blur-2xl"></div>
+        <a href="/" class="relative inline-flex items-center gap-3" aria-label="Modern Farms home">
+          <span class="grid size-12 place-items-center rounded-2xl bg-[#a6d94f] text-3xl" aria-hidden="true">🌱</span>
+          <span><span class="block text-lg font-extrabold">Modern Farms</span><span class="text-[10px] font-bold tracking-[.18em] text-emerald-100/70">FRESH · LOCAL · TRUSTED</span></span>
+        </a>
+        <div class="relative max-w-sm py-10">
+          <p class="text-xs font-bold uppercase tracking-[.2em] text-[#b8e16b]">Join the marketplace</p>
+          <h2 class="mt-4 text-4xl font-extrabold leading-tight tracking-[-.04em]">Fresh starts with a good connection.</h2>
+          <p class="mt-4 text-sm leading-6 text-emerald-50/75">Create an account to discover local produce or bring your farm’s harvest to more customers.</p>
+          <div class="mt-8 space-y-3 text-sm font-semibold text-emerald-50/90">
+            <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Shop from active local farms</p>
+            <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Manage listings and orders in one place</p>
+          </div>
+        </div>
+        <p class="relative text-xs text-emerald-100/60">Supporting a stronger farm-to-market community.</p>
+      </aside>
+      <div class="p-6 sm:p-10 lg:p-12">
       {#if !selectedRole}
         <p class="inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3 py-1.5 text-xs font-bold uppercase tracking-[.16em] text-[#438150]"><span aria-hidden="true">✦</span> Join the marketplace</p>
         <h1 class="mt-3 text-3xl font-bold tracking-tight">How will you use Modern Farms?</h1>
@@ -67,8 +86,7 @@
       <p class="mt-3 inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3 py-1.5 text-xs font-bold uppercase tracking-[.16em] text-[#438150]"><span aria-hidden="true">✦</span> {roleInfo[selectedRole].eyebrow}</p>
       <h1 class="mt-3 text-3xl font-bold tracking-tight">{roleInfo[selectedRole].title}</h1>
       <p class="mt-2 leading-6 text-slate-600">{roleInfo[selectedRole].description}</p>
-      <h1 class="mt-3 text-3xl font-bold tracking-tight">Create your account</h1>
-      <p class="mt-2 leading-6 text-slate-600">Choose how you want to use Modern Farms.</p>
+      <h2 class="mt-5 text-lg font-extrabold tracking-tight text-[#173f2a]">Your account details</h2>
 
       <form class="mt-7 space-y-5" onsubmit={submit}>
         <div>
@@ -145,6 +163,7 @@
         Already registered? <Link href="/login" class="font-bold text-[#176b3b] hover:underline">Sign in</Link>
       </p>
       {/if}
+      </div>
     </div>
   </section>
 </PortalLayout>

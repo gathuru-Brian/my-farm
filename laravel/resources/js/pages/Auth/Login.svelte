@@ -52,20 +52,41 @@
     <div class="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#c5d6c0] to-transparent"></div>
 
     <div
-      class="auth-card relative w-full max-w-[420px] overflow-hidden rounded-3xl border border-[#dfe8d9]
+      class="auth-card relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-[#dfe8d9] bg-white lg:grid-cols-[0.85fr_1.15fr]
              bg-white/95 shadow-[0_20px_50px_-12px_rgba(27,93,58,0.12)] backdrop-blur-sm"
     >
       <!-- soft top brand accent -->
-      <div class="h-1.5 w-full bg-gradient-to-r from-[#1b5d3a] via-[#2d7a4f] to-[#438150]"></div>
+      <div class="h-1.5 w-full bg-gradient-to-r from-[#1b5d3a] via-[#2d7a4f] to-[#438150] lg:col-span-2"></div>
 
-      <div class="p-8 sm:p-10">
+      <aside class="relative hidden overflow-hidden bg-gradient-to-br from-[#073c29] via-[#0a4b32] to-[#176b3b] p-10 text-white lg:flex lg:min-h-[620px] lg:flex-col lg:justify-between">
+        <div class="pointer-events-none absolute -right-20 -top-16 size-72 rounded-full border border-white/10"></div>
+        <div class="pointer-events-none absolute -bottom-32 -left-20 size-80 rounded-full bg-[#9bd65a]/10 blur-2xl"></div>
+        <div class="relative">
+          <a href="/" class="inline-flex items-center gap-3" aria-label="Modern Farms home">
+            <span class="grid size-12 place-items-center rounded-2xl bg-[#a6d94f] text-3xl" aria-hidden="true">🌱</span>
+            <span><span class="block text-lg font-extrabold">Modern Farms</span><span class="text-[10px] font-bold tracking-[.18em] text-emerald-100/70">FRESH · LOCAL · TRUSTED</span></span>
+          </a>
+        </div>
+        <div class="relative max-w-sm py-10">
+          <p class="text-xs font-bold uppercase tracking-[.2em] text-[#b8e16b]">Good food starts here</p>
+          <h2 class="mt-4 text-4xl font-extrabold leading-tight tracking-[-.04em]">Closer to the people who grow it.</h2>
+          <p class="mt-4 text-sm leading-6 text-emerald-50/75">Sign in to find fresh produce, follow your orders, or manage your farm business.</p>
+          <div class="mt-8 space-y-3 text-sm font-semibold text-emerald-50/90">
+            <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Trusted local farms</p>
+            <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Clear order and delivery updates</p>
+          </div>
+        </div>
+        <p class="relative text-xs text-emerald-100/60">A better connection between farms and families.</p>
+      </aside>
+
+      <div class="p-6 sm:p-10 lg:p-12">
         {#if !selectedRole}
           <div>
             <p class="inline-flex items-center gap-2 rounded-full bg-[#edf5e7] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#3d6b45]"><span aria-hidden="true" class="text-[#438150]">✦</span> Sign in</p>
             <h1 class="mt-3 text-[1.75rem] font-bold tracking-tight text-[#14261b] sm:text-[1.875rem]">Choose your workspace</h1>
             <p class="mt-2 text-[15px] leading-relaxed text-slate-600">Select how you use Modern Farms, then enter your account details.</p>
 
-            <div class="mt-7 grid gap-3 sm:grid-cols-2">
+            <div class="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {#each [{ value: "customer", icon: "⌑", label: "Customer", copy: "Shop, order and track produce" }, { value: "producer", icon: "⌂", label: "Producer", copy: "Manage farms, stock and orders" }, { value: "admin", icon: "⚙", label: "Admin", copy: "Review and manage the platform" }] as option}
                 <button type="button" onclick={() => chooseRole(option.value)} class="group rounded-2xl border border-[#dfe8d9] bg-[#fbfcf9] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#76a27f] hover:bg-[#f4f8ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b5d3a]">
                   <span class="grid size-11 place-items-center rounded-xl bg-[#e7f1df] text-xl text-[#176b3b]" aria-hidden="true">{option.icon}</span>

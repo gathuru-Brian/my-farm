@@ -265,15 +265,15 @@
           <h2 class="text-3xl font-bold tracking-[-.035em] text-[#173026] sm:text-4xl">The marketplace</h2>
           <p class="mt-3 leading-7 text-slate-600">Browse by category, or start with what's fresh this week.</p>
         </div>
-        <Link href={auth?.user ? "/dashboard" : "/register"} class="rounded-xl bg-[#173f2a] px-6 py-3 font-semibold text-white transition hover:bg-[#1f5236]">
-          {auth?.user ? "Open marketplace" : "Browse all produce"} →
+        <Link href="/dashboard" class="rounded-xl bg-[#173f2a] px-6 py-3 font-semibold text-white transition hover:bg-[#1f5236]">
+          Browse marketplace and order →
         </Link>
       </div>
 
       <!-- Category image cards -->
       <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {#each categories as c}
-          <Link href={auth?.user ? "/dashboard" : "/register"} class="group relative isolate block h-64 overflow-hidden rounded-3xl bg-gradient-to-br from-[#d8e9b8] to-[#7fb069] shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
+          <Link href="/dashboard" class="group relative isolate block h-64 overflow-hidden rounded-3xl bg-gradient-to-br from-[#d8e9b8] to-[#7fb069] shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
             <span class="absolute inset-0 -z-20 grid place-items-center text-7xl opacity-50" aria-hidden="true">{c.icon}</span>
             <img src={c.image} alt={c.name} loading="lazy" onerror={hide} class="absolute inset-0 -z-20 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
             <div class="absolute inset-0 -z-10 bg-gradient-to-t from-[#0b2418]/85 via-[#0b2418]/20 to-transparent"></div>
@@ -289,8 +289,8 @@
       <!-- Featured product cards -->
       <div class="mt-16 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h3 class="text-2xl font-bold tracking-tight text-[#173026]">Available from local farms</h3>
-          <p class="mt-2 text-sm text-slate-500">Search by product, farm, or location.</p>
+          <h3 class="text-2xl font-bold tracking-tight text-[#173026]">The latest from local farms</h3>
+          <p class="mt-2 text-sm text-slate-500">The 10 most recently posted products that are available to order.</p>
         </div>
         <label class="w-full sm:max-w-sm">
           <span class="sr-only">Search available produce</span>
@@ -348,6 +348,10 @@
             {/if}
           </div>
         {/each}
+      </div>
+      <div class="mt-10 flex flex-col items-center rounded-3xl border border-[#dce8d9] bg-[#f5f8f1] px-5 py-8 text-center sm:px-8">
+        <p class="max-w-xl text-sm leading-6 text-slate-600">Explore more farm listings, compare prices, and place an order from the customer marketplace.</p>
+        <Link href="/dashboard" class="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-[#176b3b] px-6 py-3 font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#0b482b]">Browse the marketplace <span aria-hidden="true">→</span></Link>
       </div>
     </div>
   </section>
