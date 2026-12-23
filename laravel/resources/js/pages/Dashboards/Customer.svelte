@@ -9,6 +9,7 @@
   import ProductImage from "../../components/ProductImage.svelte";
   import ProfileForm from "../../components/ProfileForm.svelte";
   import ReportPanel from "../../components/ReportPanel.svelte";
+  import postalAddressData from "../../../data/kenya-postal-addresses.json";
 
   let { auth, access = {}, products = [], productPagination = {}, marketplaceFilters = {}, favoriteProductIds = [], orders = [], orderPagination = {}, orderStats = {}, producers = [], conversations = [], payments = [], flash } = $props();
   let activeView = $state("marketplace");
@@ -22,7 +23,16 @@
   let sortBy = $state("popular");
   let productSearch = $state("");
   let cart = $state({});
-  let orderForm = useForm({ items: [], delivery_address: "", payment_method: "mpesa_direct", delivery_mode: "standard" });
+  let orderForm = useForm({ items: [], delivery_address: "", delivery_postal_choice: "", payment_method: "mpesa_direct", payment_phone: "", delivery_mode: "standard" });
+  let paymentPhonePrefilled = false;
+  $effect(() => {
+    if (!paymentPhonePrefilled && auth.user.phone) {
+      orderForm.payment_phone = auth.user.phone;
+      paymentPhonePrefilled = true;
+    }
+  });
+  let postalAddressSearch = $state("");
+  let filteredPostalAddresses = $derived(postalAddressData.addresses.filter((address) => `${address.office} ${address.code}`.toLowerCase().includes(postalAddressSearch.trim().toLowerCase())));
   let paymentReferenceForms = $state({});
   let referenceSubmitting = $state({});
   let acceptingQuotes = $state({});
@@ -54,6 +64,7 @@
     }
   });
   let selectedProduct = $state(null);
+  let selectedOrderId = $state(null);
   let productDialog = $state(null);
   let productTrigger = $state(null);
   let cartItems = $derived(Object.entries(cart)
@@ -117,12 +128,6 @@
       id: `order-${order.id}`,
       title: `Order #${order.id} is ${order.status.replaceAll("_", " ")}`,
       detail: order.payment_status === "awaiting_producer_confirmation" ? "Waiting for the producer to confirm your payment." : "Open your orders to see the latest details.",
-      view: "orders",
-    })),
-    ...payments.filter((payment) => payment.status === "failed").slice(0, 2).map((payment) => ({
-      id: `payment-${payment.id}`,
-      title: "M-Pesa payment needs attention",
-      detail: payment.result_description ?? "Review the payment and retry if needed.",
       view: "orders",
     })),
   ]);
@@ -192,6 +197,14 @@
     const current = Number(cart[product.id] ?? 0);
     cartProductDetails[product.id] = product;
     cart[product.id] = Math.min(current + 1, product.quantity_remaining);
+  }
+
+  function whatsappOrderUrl(product) {
+    let phone = String(product.producer_phone ?? "").replace(/\D/g, "");
+    if (phone.startsWith("0")) phone = `254${phone.slice(1)}`;
+    else if (/^[17]/.test(phone) && phone.length === 9) phone = `254${phone}`;
+    const message = `Hello ${product.producer_name ?? "producer"}, I would like to order ${product.name} from ${product.farm_name ?? "your farm"}. Please confirm availability and delivery options. Listed price: ${currency.format(product.price)} per ${product.unit}.`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   }
 
   function visitPage(pageKey, page, only) {
@@ -337,8 +350,8 @@
   }
 </script>
 
-<PortalLayout title="Customer dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
-  <section class="dashboard-shell mx-auto max-w-[1500px] space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8" data-dashboard-role="customer">
+<PortalLayout title="Customer dashboard" user={auth.user} {notifications} searchPlaceholder="Search products, farms, or categories..." onSearch={(query) => { productSearch = query; activeView = "marketplace"; }} onNavigate={(view) => (activeView = view)}>
+  <section class="dashboard-shell mx-0 w-full max-w-none space-y-5 px-4 py-5 sm:px-6 lg:px-8 xl:px-10 lg:py-8" data-dashboard-role="customer">
     <DashboardWelcome accent="customer" eyebrow="Customer portal" title={`Welcome back, ${firstName}`} description="Fresh produce sourced directly from trusted farms.">
       {#snippet children()}
         <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -501,11 +514,22 @@
                       <p class="mt-1 text-xs text-slate-500">{product.quantity_remaining} {product.unit} available</p>
                       <div class="mt-3 grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2">
                         <button type="button" class="rounded-xl border border-[#d6e0d8] px-3 py-2 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5]" aria-label={`View details for ${product.name}`} onclick={(event) => openProductDetails(product, event)}>Details</button>
-                        <button type="button" class="rounded-xl border border-[#d6e0d8] px-3 py-2 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5] disabled:opacity-50" aria-pressed={savedProductIds.has(String(product.id))} aria-label={`${savedProductIds.has(String(product.id)) ? "Remove" : "Save"} ${product.name} ${savedProductIds.has(String(product.id)) ? "from" : "to"} favorites`} disabled={favoriteRequests[String(product.id)]} onclick={() => toggleFavorite(product)}>{savedProductIds.has(String(product.id)) ? "♥" : "♡"}</button>
-                        <button type="button" class={btnPrimary} disabled={inBasket >= product.quantity_remaining} onclick={() => addToCart(product)}>
-                          {inBasket > 0 ? `In basket · Add more (${inBasket})` : "Add to basket"}
-                        </button>
+                        {#if access.favorites}
+                          <button type="button" class="rounded-xl border border-[#d6e0d8] px-3 py-2 text-sm font-semibold text-[#315940] hover:bg-[#f4f8f5] disabled:opacity-50" aria-pressed={savedProductIds.has(String(product.id))} aria-label={`${savedProductIds.has(String(product.id)) ? "Remove" : "Save"} ${product.name} ${savedProductIds.has(String(product.id)) ? "from" : "to"} favorites`} disabled={favoriteRequests[String(product.id)]} onclick={() => toggleFavorite(product)}>{savedProductIds.has(String(product.id)) ? "♥" : "♡"}</button>
+                        {/if}
+                        {#if access.ordering}
+                          <button type="button" class={btnPrimary} disabled={inBasket >= product.quantity_remaining} onclick={() => addToCart(product)}>
+                            {inBasket > 0 ? `In basket · Add more (${inBasket})` : "Add to basket"}
+                          </button>
+                        {:else}
+                          <span class="rounded-xl bg-slate-100 px-3 py-2 text-center text-xs font-semibold text-slate-500">Ordering disabled</span>
+                        {/if}
                       </div>
+                      {#if product.producer_phone}
+                        <a href={whatsappOrderUrl(product)} target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#b9ddc1] bg-[#f0faf2] px-3 py-2 text-sm font-bold text-[#176b3b] transition hover:bg-[#e2f5e6]">
+                          <span aria-hidden="true">◉</span> Order via WhatsApp
+                        </a>
+                      {/if}
                     </div>
                   </div>
                 </article>
@@ -560,8 +584,19 @@
               <div class="mt-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-600">Delivery fee</span><span class="text-sm font-semibold text-[#173f2a]">Producer quote after ordering</span></div>
               <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3"><span class="font-bold text-[#173f2a]">Product total</span><span class="text-xl font-extrabold text-[#173f2a]">{currency.format(cartTotal)}</span></div>
               <p class="mt-2 text-xs leading-5 text-slate-500">VAT is not calculated while verified Kenyan product tax categories and rates are pending.</p>
-              <label for="delivery-address" class="mt-5 block text-sm font-semibold">Delivery address</label>
-              <textarea id="delivery-address" bind:value={orderForm.delivery_address} rows="3" maxlength="255" class={`${field} mt-1.5`} placeholder="Street, area, county" required aria-invalid={orderForm.errors.delivery_address ? "true" : undefined} aria-describedby={orderForm.errors.delivery_address ? "delivery-address-error" : undefined}></textarea>
+              <label for="delivery-postal-search" class="mt-5 block text-sm font-semibold">Find your Kenya postal town</label>
+              <input id="delivery-postal-search" bind:value={postalAddressSearch} type="search" class={`${field} mt-1.5`} placeholder="Search by town, post office, or postal code" />
+              <label for="delivery-postal-choice" class="mt-3 block text-sm font-semibold">Postal town / post office</label>
+              <select id="delivery-postal-choice" bind:value={orderForm.delivery_postal_choice} class={`${field} mt-1.5`} required aria-invalid={orderForm.errors.delivery_postal_choice ? "true" : undefined} aria-describedby={orderForm.errors.delivery_postal_choice ? "delivery-postal-error" : undefined}>
+                <option value="">Choose a Kenyan postal office</option>
+                {#each filteredPostalAddresses as address (address.id)}
+                  <option value={address.id}>{address.office} — {address.code}</option>
+                {/each}
+              </select>
+              <p class="mt-1 text-xs text-slate-500">Choose the nearest postal town, then enter your actual street or estate details below.</p>
+              {#if orderForm.errors.delivery_postal_choice}<p id="delivery-postal-error" class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.delivery_postal_choice}</p>{/if}
+              <label for="delivery-address" class="mt-3 block text-sm font-semibold">Street, estate, building, and directions in Kenya</label>
+              <textarea id="delivery-address" bind:value={orderForm.delivery_address} rows="3" maxlength="180" class={`${field} mt-1.5`} placeholder="House or building, street, estate, landmark" required aria-invalid={orderForm.errors.delivery_address ? "true" : undefined} aria-describedby={orderForm.errors.delivery_address ? "delivery-address-error" : undefined}></textarea>
               {#if orderForm.errors.delivery_address}
                 <p id="delivery-address-error" class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.delivery_address}</p>
               {/if}
@@ -580,19 +615,24 @@
               </fieldset>
               <fieldset class="mt-5">
                 <legend class="text-sm font-semibold">Payment method</legend>
-                <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                  <label class={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${orderForm.payment_method === "mpesa_direct" ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
-                    <input type="radio" bind:group={orderForm.payment_method} value="mpesa_direct" class="mt-0.5 accent-[#176b3b]" />
-                    <span><strong class="block">Pay producer by M-Pesa</strong><span class="mt-0.5 block text-xs text-slate-500">Transfer using the producer’s Till or Paybill; submit the reference after ordering.</span></span>
-                  </label>
-                  <label class={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${orderForm.payment_method === "pay_on_delivery" ? "border-[#176b3b] bg-[#edf5e7]" : "border-slate-200 bg-white"}`}>
-                    <input type="radio" bind:group={orderForm.payment_method} value="pay_on_delivery" class="mt-0.5 accent-[#176b3b]" />
-                    <span><strong class="block">Pay on delivery</strong><span class="mt-0.5 block text-xs text-slate-500">Pay when your order arrives</span></span>
-                  </label>
-                </div>
+                <label for="payment-method" class="mt-2 block text-sm font-semibold">Choose how you’ll pay</label>
+                <select id="payment-method" bind:value={orderForm.payment_method} class={`${field} mt-1.5`}>
+                  <option value="mpesa_direct">M-Pesa to the producer’s Till or Paybill</option>
+                  <option value="pay_on_delivery">Pay on delivery</option>
+                </select>
                 {#if orderForm.errors.payment_method}<p class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.payment_method}</p>{/if}
+                {#if orderForm.payment_method === "mpesa_direct"}
+                  <label for="payment-phone" class="mt-4 block text-sm font-semibold">Your M-Pesa phone number</label>
+                  <input id="payment-phone" bind:value={orderForm.payment_phone} type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required placeholder="07xx xxx xxx" class={`${field} mt-1.5`} aria-invalid={orderForm.errors.payment_phone ? "true" : undefined} aria-describedby={orderForm.errors.payment_phone ? "payment-phone-error" : "payment-phone-help"} />
+                  <p id="payment-phone-help" class="mt-1 text-xs text-slate-500">Enter the Kenyan number you’ll use to pay. It will be included with the order so the producer can match your transfer.</p>
+                  {#if orderForm.errors.payment_phone}<p id="payment-phone-error" class="mt-1 text-sm text-red-700" role="alert">{orderForm.errors.payment_phone}</p>{/if}
+                {/if}
               </fieldset>
-              <button type="button" class={`${btnPrimary} mt-4 w-full py-3.5 text-base`} disabled={!orderForm.delivery_address.trim() || orderForm.processing} onclick={placeOrder}>{orderForm.processing ? "Placing order…" : "Place order"}</button>
+              {#if access.ordering}
+                <button type="button" class={`${btnPrimary} mt-4 w-full py-3.5 text-base`} disabled={!orderForm.delivery_address.trim() || !orderForm.delivery_postal_choice || orderForm.processing} onclick={placeOrder}>{orderForm.processing ? "Placing order…" : "Place order"}</button>
+              {:else}
+                <p class="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Ordering is currently disabled for this account.</p>
+              {/if}
               <p class="mt-3 text-center text-xs text-slate-500">You can cancel until the farmer starts preparing it.</p>
             </div>
           {/if}
@@ -608,28 +648,17 @@
             <button type="button" class={`${btnPrimary} mt-5`} onclick={() => (activeView = "marketplace")}>Browse the marketplace</button>
           </div>
         {:else}
-          {#if payments.length}
-            <div class="mt-5 space-y-2">
-              {#each payments.filter((payment) => payment.status !== "paid") as payment (payment.id)}
-                <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-                  <div>
-                    <p class="text-sm font-bold text-amber-950">M-Pesa payment: {payment.status}</p>
-                    <p class="mt-0.5 text-xs text-amber-900/70">{payment.result_description ?? "Waiting for confirmation"} · {currency.format(payment.amount)}</p>
-                    {#if paymentErrors[payment.id]}<p class="mt-2 text-sm font-semibold text-red-800" role="alert">{paymentErrors[payment.id]}</p>{/if}
-                  </div>
-                  {#if payment.status === "failed"}
-                    <button type="button" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-950 disabled:cursor-wait disabled:opacity-60" disabled={retryingPayments[payment.id]} onclick={() => retryMpesaPayment(payment)}>{retryingPayments[payment.id] ? "Retrying…" : "Retry payment"}</button>
-                  {:else}
-                    <button type="button" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-950 disabled:cursor-wait disabled:opacity-60" disabled={checkingPayments[payment.id]} onclick={() => queryMpesaPayment(payment)}>{checkingPayments[payment.id] ? "Checking…" : "Check status"}</button>
-                  {/if}
-                </article>
-              {/each}
-            </div>
-          {/if}
           <div class="mt-5 space-y-5">
             {#each orders as order (order.id)}
+              {#if selectedOrderId === null}
+                <button type="button" class={`${card} flex w-full flex-wrap items-center justify-between gap-4 p-5 text-left transition hover:border-[#9dbda5] hover:shadow-md`} onclick={() => (selectedOrderId = order.id)}>
+                  <span class="min-w-0"><span class="block font-bold text-[#173f2a]">Order #{order.id}</span><span class="mt-1 block truncate text-sm text-slate-500">{formatDate(order.created_at)} · {order.items.length} item{order.items.length === 1 ? "" : "s"} · {order.delivery_address}</span></span>
+                  <span class="flex items-center gap-3"><span class={`rounded-full px-3 py-1 text-sm font-bold capitalize ${badgeClass(order.status)}`}>{order.status}</span><span class="font-extrabold text-[#173f2a]">{currency.format(Number(order.total_amount) + (order.delivery_fee_accepted_at ? Number(order.delivery_fee) : 0))}</span><span class="font-bold text-[#176b3b]">View details →</span></span>
+                </button>
+              {:else if String(selectedOrderId) === String(order.id)}
               {@const step = progress.indexOf(order.status)}
               <article class={`${card} p-6`}>
+                <button type="button" class="mb-4 text-sm font-bold text-[#176b3b] hover:underline" onclick={() => (selectedOrderId = null)}>← Back to all orders</button>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 class="text-lg font-bold">Order #{order.id}</h3>
@@ -657,7 +686,7 @@
                     </li>
                   {/each}
                 </ul>
-                {#if order.status === "delivered" && reviewForms[order.id]}
+                {#if access.reviews && order.status === "delivered" && reviewForms[order.id]}
                   {@const reviewForm = reviewForms[order.id]}
                   <form class="mt-4 rounded-xl border border-[#e3ebe5] bg-white p-4" onsubmit={(event) => { event.preventDefault(); submitServiceReview(order); }}>
                     <fieldset>
@@ -688,7 +717,7 @@
                     <p class="mt-3 text-sm text-amber-800">The producer must confirm the delivery fee before you can confirm this order or submit payment.</p>
                   {:else if order.delivery_fee_quoted_at && !order.delivery_fee_accepted_at && order.status !== "cancelled" && order.payment_status !== "paid"}
                     <p class="mt-3 text-sm text-slate-600">Review the quoted fee and total. Accepting confirms that you agree to pay this amount.</p>
-                    <button type="button" class={`${btnPrimary} mt-3`} disabled={acceptingQuotes[order.id]} onclick={() => acceptDeliveryQuote(order)}>{acceptingQuotes[order.id] ? "Accepting…" : "Accept delivery quote"}</button>
+                    {#if access.payments}<button type="button" class={`${btnPrimary} mt-3`} disabled={acceptingQuotes[order.id]} onclick={() => acceptDeliveryQuote(order)}>{acceptingQuotes[order.id] ? "Accepting…" : "Accept delivery quote"}</button>{/if}
                     {#if quoteErrors[order.id]}<p class="mt-2 text-sm text-red-700" role="alert">{quoteErrors[order.id]}</p>{/if}
                   {:else if order.delivery_fee_accepted_at}
                     <p class="mt-2 text-xs text-green-800">Delivery quote accepted. The total due includes the quoted fee.</p>
@@ -696,6 +725,13 @@
                     <p class="mt-2 text-xs text-slate-500">This order is already paid. Its delivery quote is shown for record keeping.</p>
                   {/if}
                 </section>
+                {#if access.payments}
+                {#each payments.filter((payment) => payment.status !== "paid" && (payment.order_ids ?? []).map(String).includes(String(order.id))) as payment (payment.id)}
+                  <article class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                    <div><p class="text-sm font-bold text-amber-950">M-Pesa payment: {payment.status}</p><p class="mt-0.5 text-xs text-amber-900/70">{payment.result_description ?? "Waiting for confirmation"} · {currency.format(payment.amount)}</p>{#if paymentErrors[payment.id]}<p class="mt-2 text-sm font-semibold text-red-800" role="alert">{paymentErrors[payment.id]}</p>{/if}</div>
+                    {#if payment.status === "failed"}<button type="button" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-950 disabled:cursor-wait disabled:opacity-60" disabled={retryingPayments[payment.id]} onclick={() => retryMpesaPayment(payment)}>{retryingPayments[payment.id] ? "Retrying…" : "Retry payment"}</button>{:else}<button type="button" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-950 disabled:cursor-wait disabled:opacity-60" disabled={checkingPayments[payment.id]} onclick={() => queryMpesaPayment(payment)}>{checkingPayments[payment.id] ? "Checking…" : "Check status"}</button>{/if}
+                  </article>
+                {/each}
                 <div class="mt-4 rounded-xl border border-[#e3ebe5] bg-white p-4">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <p class="font-bold text-[#173f2a]">Payment</p>
@@ -703,13 +739,14 @@
                   </div>
                   {#if order.payment_method === "mpesa_direct"}
                     <p class="mt-2 text-sm text-slate-600">Pay this farm directly. The producer will check the transaction in their M-Pesa account before confirming payment.</p>
+                    {#if order.payment_phone}<p class="mt-2 text-sm font-semibold text-slate-700">Your M-Pesa number: {order.payment_phone}</p>{/if}
                     {#if order.delivery_fee_quoted_at && order.delivery_fee_accepted_at}
                       <p class="mt-2 text-sm font-bold text-[#173f2a]">Send {currency.format(Number(order.total_amount) + Number(order.delivery_fee))} total, including the accepted delivery fee.</p>
                     {/if}
                     {#if order.producer_payment?.business_number}
                       <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                        <div><dt class="text-xs font-semibold uppercase text-slate-500">Account type</dt><dd class="mt-1 font-semibold">{order.producer_payment.type === "paybill" ? "Paybill" : "Buy Goods Till"}</dd></div>
-                        <div><dt class="text-xs font-semibold uppercase text-slate-500">Business number</dt><dd class="mt-1 font-semibold">{order.producer_payment.business_number}</dd></div>
+                        <div><dt class="text-xs font-semibold uppercase text-slate-500">Account type</dt><dd class="mt-1 font-semibold">{order.producer_payment.type === "paybill" ? "Paybill" : order.producer_payment.type === "phone" ? "M-Pesa phone transfer" : "Buy Goods Till"}</dd></div>
+                        <div><dt class="text-xs font-semibold uppercase text-slate-500">{order.producer_payment.type === "phone" ? "M-Pesa phone number" : order.producer_payment.type === "paybill" ? "Paybill number" : "Till number"}</dt><dd class="mt-1 font-semibold">{order.producer_payment.business_number}</dd></div>
                         {#if order.producer_payment.account_number}<div><dt class="text-xs font-semibold uppercase text-slate-500">Account number</dt><dd class="mt-1 font-semibold">{order.producer_payment.account_number}</dd></div>{/if}
                         {#if order.producer_payment.name}<div><dt class="text-xs font-semibold uppercase text-slate-500">Account name</dt><dd class="mt-1 font-semibold">{order.producer_payment.name}</dd></div>{/if}
                       </dl>
@@ -717,12 +754,27 @@
                       <p class="mt-2 text-sm text-red-700" role="alert">This producer has not completed their payment details. Contact them before transferring money.</p>
                     {/if}
                     {#if order.payment_status !== "paid" && order.delivery_fee_quoted_at && order.delivery_fee_accepted_at && paymentReferenceForms[order.id]}
+                      {#if !order.manual_payment_reference && order.status === "delivered"}
+                        <div class="mt-4 rounded-xl bg-[#f4f8f5] p-3 text-xs leading-5 text-slate-600">
+                          <p class="font-bold text-[#173f2a]">After you pay</p>
+                          <ol class="mt-1 list-inside list-decimal space-y-1">
+                            <li>Send the confirmed total to the producer’s M-Pesa details above.</li>
+                            <li>Enter the M-Pesa receipt code below.</li>
+                            <li>The producer checks the transfer and confirms the order as paid.</li>
+                          </ol>
+                        </div>
+                      {/if}
+                      {#if !order.manual_payment_reference && order.status !== "delivered"}
+                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm leading-5 text-amber-900">Wait until your produce has shipped and the order is marked delivered. You can submit the M-Pesa receipt code after delivery.</p>
+                      {/if}
+                      {#if order.status === "delivered"}
                       <label for={`payment-reference-${order.id}`} class="mt-4 block text-sm font-semibold">M-Pesa transaction reference
                         <input id={`payment-reference-${order.id}`} bind:value={paymentReferenceForms[order.id].reference} maxlength="30" autocomplete="off" placeholder="e.g. QGH7..." class={`${field} mt-1.5`} aria-invalid={paymentReferenceForms[order.id].errors.reference ? "true" : undefined} />
                         {#if paymentReferenceForms[order.id].errors.reference}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{paymentReferenceForms[order.id].errors.reference}</span>{/if}
                       </label>
                       <button type="button" class="mt-3 rounded-xl border border-[#d6e0d8] px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5] disabled:opacity-50" disabled={referenceSubmitting[order.id] || paymentReferenceForms[order.id].processing || !paymentReferenceForms[order.id].reference.trim()} onclick={() => submitPaymentReference(order)}>{referenceSubmitting[order.id] ? "Submitting…" : order.manual_payment_reference ? "Update reference" : "Submit payment reference"}</button>
-                      {#if order.manual_payment_reference}<p class="mt-2 text-xs text-slate-500">Reference submitted: {order.manual_payment_reference}. Payment is not complete until the producer confirms it.</p>{/if}
+                      {/if}
+                      {#if order.manual_payment_reference}<p class="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">Receipt code <span class="font-mono font-bold">{order.manual_payment_reference}</span> submitted{order.manual_payment_submitted_at ? ` on ${formatDate(order.manual_payment_submitted_at)}` : ""}. Your order stays unpaid until the producer verifies the transfer and confirms it.</p>{/if}
                     {/if}
                   {:else if order.payment_method === "pay_on_delivery"}
                     <p class="mt-2 text-sm text-slate-600">Pay on delivery. The producer will confirm receipt after delivering your order.</p>
@@ -733,11 +785,14 @@
                     <p class="mt-2 text-sm text-slate-600">This order uses the existing M-Pesa gateway. Check the payment status above; do not make a second transfer unless the payment is marked failed.</p>
                   {/if}
                 </div>
+                {:else}
+                  <p class="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">Payment management is disabled for this account.</p>
+                {/if}
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  {#if ["pending", "confirmed", "processing"].includes(order.status)}
+                  {#if access.ordering && ["pending", "confirmed", "processing"].includes(order.status)}
                     <button type="button" class="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60" disabled={cancelling[order.id]} onclick={() => cancelOrder(order)}>{cancelling[order.id] ? "Cancelling…" : "Cancel order"}</button>
                   {/if}
-                  <a href={`/dashboard/orders/${order.id}/receipt`} class="rounded-xl border border-[#d6e0d8] bg-white px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5]">Download receipt (PDF)</a>
+                  {#if access.payments}<a href={`/dashboard/orders/${order.id}/receipt`} class="rounded-xl border border-[#d6e0d8] bg-white px-4 py-2 text-sm font-bold text-[#315940] hover:bg-[#f4f8f5]">Download receipt (PDF)</a>{/if}
                 </div>
                 {#if order.delivery_fee > 0 || order.courier_name || order.tracking_number || order.estimated_delivery_at}
                   <dl class="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4 text-sm sm:grid-cols-2">
@@ -756,6 +811,7 @@
                   </dl>
                 {/if}
               </article>
+              {/if}
             {/each}
           </div>
           <DashboardPagination

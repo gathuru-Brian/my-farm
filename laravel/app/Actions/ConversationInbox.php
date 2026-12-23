@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\Conversation;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 
 class ConversationInbox
 {
@@ -19,8 +20,8 @@ class ConversationInbox
         return Conversation::query()
             ->where($participantColumn, $user->id)
             ->with([
-                'customer:id,full_name,status',
-                'producer:id,full_name,status',
+                'customer:id,full_name,status,profile_photo_path',
+                'producer:id,full_name,status,profile_photo_path',
                 'messages.sender:id,full_name',
             ])
             ->withCount(['messages as unread_count' => fn ($query) => $query
@@ -45,6 +46,7 @@ class ConversationInbox
                     'peer' => [
                         'id' => $peer?->id,
                         'name' => $peer?->full_name ?? 'User',
+                        'profile_photo_url' => $peer?->profile_photo_path ? Storage::disk('public')->url($peer->profile_photo_path) : null,
                         'role' => $user->role === 'customer' ? 'producer' : 'customer',
                         'is_active' => $peer?->status === 'active',
                     ],

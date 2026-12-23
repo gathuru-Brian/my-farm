@@ -75,6 +75,7 @@ class PlaceOrder
                         ? 'awaiting_producer_confirmation'
                         : 'pay_on_delivery',
                     'payment_method' => $data['payment_method'] ?? 'pay_on_delivery',
+                    'payment_phone' => $data['payment_phone'] ?? null,
                     'delivery_mode' => $data['delivery_mode'] ?? 'standard',
                     'delivery_fee' => 0,
                     'delivery_fee_quoted_at' => ($data['delivery_mode'] ?? 'standard') === 'pickup' ? now() : null,

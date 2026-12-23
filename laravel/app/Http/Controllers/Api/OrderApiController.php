@@ -40,8 +40,11 @@ class OrderApiController extends Controller
         if ($user->role === 'customer') {
             $query->where('customer_id', $user->id);
         } elseif ($user->role === 'producer') {
+            abort_unless($user->hasPermission('orders'), 403, 'Order access is restricted for this account');
             $query->whereHas('items.product.farm', fn ($farms) => $farms->where('producer_id', $user->id));
-        } elseif (! in_array($user->role, ['admin', 'administrator'], true)) {
+        } elseif (in_array($user->role, ['admin', 'administrator'], true)) {
+            abort_unless($user->hasPermission('admin_orders'), 403, 'Order access is restricted for this account');
+        } else {
             abort(403, 'You are not authorized to view orders');
         }
 

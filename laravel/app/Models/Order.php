@@ -17,6 +17,7 @@ class Order extends Model
         'delivery_address',
         'payment_status',
         'payment_method',
+        'payment_phone',
         'delivery_fee',
         'delivery_mode',
         'delivery_fee_quoted_at',

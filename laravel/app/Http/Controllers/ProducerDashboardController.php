@@ -63,7 +63,7 @@ class ProducerDashboardController extends Controller
         $reviewCount = (clone $reviewsQuery)->count();
         $averageRating = (float) ((clone $reviewsQuery)->avg('rating') ?? 0);
         $reviews = $reviewsQuery
-            ->with('customer:id,full_name')
+            ->with('customer:id,full_name,profile_photo_path')
             ->latest()
             ->limit(100)
             ->get()
@@ -71,6 +71,7 @@ class ProducerDashboardController extends Controller
                 'id' => $review->id,
                 'order_id' => $review->order_id,
                 'customer_name' => $review->customer?->full_name ?? 'Customer',
+                'customer_photo_url' => $review->customer?->profile_photo_path ? Storage::disk('public')->url($review->customer->profile_photo_path) : null,
                 'rating' => $review->rating,
                 'comment' => $review->comment,
                 'created_at' => $review->created_at?->toIso8601String(),
@@ -107,7 +108,7 @@ class ProducerDashboardController extends Controller
         $totalOrders = $ordersQuery()->count();
         $pendingOrders = $ordersQuery()->where('status', 'pending')->count();
         $orderPaginator = $ordersQuery()
-            ->with(['customer:id,full_name,email', 'items.product.farm'])
+            ->with(['customer:id,full_name,email,profile_photo_path', 'items.product.farm'])
             ->latest()
             ->paginate(20, ['*'], 'orders_page')
             ->withQueryString();
@@ -122,9 +123,9 @@ class ProducerDashboardController extends Controller
             ->whereNotIn('orders.status', ['cancelled', 'canceled', 'rejected']);
         $customerTotalsQuery = $customerOrderItemsQuery()
             ->join('users', 'users.id', '=', 'orders.customer_id')
-            ->select('users.id', 'users.full_name', 'users.email')
+            ->select('users.id', 'users.full_name', 'users.email', 'users.profile_photo_path')
             ->selectRaw('COUNT(DISTINCT orders.id) as orders, COALESCE(SUM(order_items.subtotal), 0) as total_value')
-            ->groupBy('users.id', 'users.full_name', 'users.email');
+            ->groupBy('users.id', 'users.full_name', 'users.email', 'users.profile_photo_path');
         $customerPaginator = DB::query()
             ->fromSub($customerTotalsQuery, 'customer_totals')
             ->orderByDesc('total_value')
@@ -135,6 +136,7 @@ class ProducerDashboardController extends Controller
                 'id' => $customer->id,
                 'name' => $customer->full_name ?? 'Customer',
                 'email' => $customer->email,
+                'profile_photo_url' => $customer->profile_photo_path ? Storage::disk('public')->url($customer->profile_photo_path) : null,
                 'orders' => (int) $customer->orders,
                 'total_value' => (float) $customer->total_value,
             ])
@@ -194,6 +196,8 @@ class ProducerDashboardController extends Controller
                 'tracking_number' => $order->tracking_number,
                 'estimated_delivery_at' => $order->estimated_delivery_at?->format('Y-m-d\TH:i'),
                 'customer_name' => $order->customer?->full_name,
+                'payment_phone' => $order->payment_phone,
+                'customer_photo_url' => $order->customer?->profile_photo_path ? Storage::disk('public')->url($order->customer->profile_photo_path) : null,
                 'created_at' => $order->created_at?->toIso8601String(),
                 'items' => $items->map(fn ($item): array => [
                     'product_id' => $item->product_id,
@@ -241,7 +245,7 @@ class ProducerDashboardController extends Controller
             'conversations' => $access['messages'] ? $conversationInbox->handle($producer) : [],
             'reviews' => $access['analytics'] ? $reviews : [],
             'analyticsByDay' => $access['analytics'] ? $analyticsByDay : [],
-            'stats' => [
+            'stats' => array_filter([
                 'products' => $access['inventory'] ? (int) $productTotals->product_count : null,
                 'inventory' => $access['inventory'] ? (float) $productTotals->inventory : null,
                 'orders' => $access['orders'] ? $totalOrders : null,
@@ -262,7 +266,7 @@ class ProducerDashboardController extends Controller
                 'month_products' => $access['analytics'] ? $monthProducts : null,
                 'month_orders' => $access['analytics'] ? (int) $monthlyTotals->order_count : null,
                 'month_revenue' => $access['analytics'] ? (float) $monthlyTotals->revenue : null,
-            ],
+            ], fn ($value): bool => $value !== null),
         ]);
     }
 
@@ -591,6 +595,11 @@ class ProducerDashboardController extends Controller
             }
 
             if ($lockedOrder->payment_method === 'mpesa_direct') {
+                if ($lockedOrder->status !== 'delivered') {
+                    throw ValidationException::withMessages([
+                        'payment' => 'Direct M-Pesa payments can only be confirmed after the order has been delivered.',
+                    ]);
+                }
                 if (! $lockedOrder->manual_payment_reference) {
                     throw ValidationException::withMessages([
                         'payment' => 'The customer has not submitted an M-Pesa transaction reference.',

@@ -15,7 +15,7 @@
       username: user.username ?? "",
       phone: user.phone ?? "",
       profile_photo: null,
-      mpesa_account_type: user.mpesa_account_type ?? "till",
+      mpesa_account_type: user.mpesa_account_type ?? "",
       mpesa_business_number: user.mpesa_business_number ?? "",
       mpesa_account_number: user.mpesa_account_number ?? "",
       mpesa_account_name: user.mpesa_account_name ?? "",
@@ -102,28 +102,39 @@
   {#if isProducer}
     <fieldset class="grid gap-4 rounded-xl border border-[#e3ebe5] p-4 sm:grid-cols-2">
       <legend class="px-1 text-sm font-bold">Direct M-Pesa payments</legend>
-      <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Customers see these details after ordering. You must check your own M-Pesa account and confirm each submitted payment reference before marking an order as paid.</p>
+      <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Customers pay directly to the Till, Paybill, or M-Pesa phone you enter here. Modern Farms does not collect these direct transfers. After payment, customers submit the M-Pesa receipt code on their order; check your own M-Pesa account before confirming it.</p>
       <label class="text-sm font-semibold" for="mpesa-account-type">Account type
-        <select id="mpesa-account-type" bind:value={form.mpesa_account_type} class={inputClass}>
+        <select id="mpesa-account-type" value={form.mpesa_account_type} onchange={(event) => { form.mpesa_account_type = event.currentTarget.value; if (!form.mpesa_account_type) { form.mpesa_business_number = ""; form.mpesa_account_number = ""; form.mpesa_account_name = ""; } else if (form.mpesa_account_type !== "paybill") { form.mpesa_account_number = ""; } }} class={inputClass}>
+          <option value="">Not set up</option>
           <option value="till">Buy Goods Till</option>
           <option value="paybill">Paybill</option>
+          <option value="phone">M-Pesa phone (Send Money)</option>
         </select>
         {#if form.errors.mpesa_account_type}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_account_type}</span>{/if}
       </label>
-      <label class="text-sm font-semibold" for="mpesa-business-number">Till or Paybill number
-        <input id="mpesa-business-number" bind:value={form.mpesa_business_number} maxlength="30" inputmode="numeric" class={inputClass} />
-        {#if form.errors.mpesa_business_number}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_business_number}</span>{/if}
-      </label>
+      {#if form.mpesa_account_type}
+        <label class="text-sm font-semibold" for="mpesa-business-number">{form.mpesa_account_type === "phone" ? "M-Pesa phone number" : form.mpesa_account_type === "paybill" ? "Paybill number" : "Buy Goods Till number"}
+          <input id="mpesa-business-number" bind:value={form.mpesa_business_number} maxlength="30" inputmode={form.mpesa_account_type === "phone" ? "tel" : "numeric"} autocomplete={form.mpesa_account_type === "phone" ? "tel" : "off"} placeholder={form.mpesa_account_type === "phone" ? "07xx xxx xxx" : "Enter the business number"} required class={inputClass} aria-invalid={form.errors.mpesa_business_number ? "true" : undefined} />
+          {#if form.errors.mpesa_business_number}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_business_number}</span>{/if}
+        </label>
+      {/if}
+      {#if form.mpesa_account_type && form.mpesa_business_number && form.mpesa_account_name && (form.mpesa_account_type !== "paybill" || form.mpesa_account_number)}
+        <p class="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs font-semibold text-green-800 sm:col-span-2">Direct M-Pesa details are ready. Customers will see them on orders from your farms.</p>
+      {:else if !form.mpesa_account_type}
+        <p class="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:col-span-2">Choose an account type to enable direct M-Pesa payments. Customers can still select pay on delivery.</p>
+      {/if}
       {#if form.mpesa_account_type === "paybill"}
-        <label class="text-sm font-semibold" for="mpesa-account-number">Account number
-          <input id="mpesa-account-number" bind:value={form.mpesa_account_number} maxlength="50" class={inputClass} />
+        <label class="text-sm font-semibold" for="mpesa-account-number">Customer account number
+          <input id="mpesa-account-number" bind:value={form.mpesa_account_number} maxlength="50" required class={inputClass} />
           {#if form.errors.mpesa_account_number}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_account_number}</span>{/if}
         </label>
       {/if}
-      <label class="text-sm font-semibold" for="mpesa-account-name">Account name
-        <input id="mpesa-account-name" bind:value={form.mpesa_account_name} maxlength="150" class={inputClass} />
-        {#if form.errors.mpesa_account_name}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_account_name}</span>{/if}
-      </label>
+      {#if form.mpesa_account_type}
+        <label class="text-sm font-semibold" for="mpesa-account-name">Account name
+          <input id="mpesa-account-name" bind:value={form.mpesa_account_name} maxlength="150" required class={inputClass} />
+          {#if form.errors.mpesa_account_name}<span class="mt-1 block text-sm font-normal text-red-700" role="alert">{form.errors.mpesa_account_name}</span>{/if}
+        </label>
+      {/if}
     </fieldset>
   {/if}
 

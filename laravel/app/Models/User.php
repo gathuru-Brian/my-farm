@@ -16,6 +16,8 @@ class User extends Authenticatable
         'full_name',
         'username',
         'email',
+        'social_provider',
+        'social_provider_id',
         'phone',
         'profile_photo_path',
         'mpesa_account_type',
@@ -65,6 +67,10 @@ class User extends Authenticatable
         }
 
         $permissions = $this->permissions ?? [];
+
+        if ($this->role === 'admin' && $this->permissions === null) {
+            return true;
+        }
 
         if (array_key_exists($permission, $permissions)) {
             return (bool) $permissions[$permission];

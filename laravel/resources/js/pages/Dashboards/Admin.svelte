@@ -5,6 +5,7 @@
   import DashboardHelp from "../../components/DashboardHelp.svelte";
   import DashboardTabs from "../../components/DashboardTabs.svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
+  import ProfileForm from "../../components/ProfileForm.svelte";
 
   let { auth, access = {}, managedUsers = [], stats = {}, producers = [], producersPagination = {}, pendingProducerQueue = [], customers = [], customersPagination = {}, products = [], productsPagination = {}, orders = [], ordersPagination = {}, contactMessages = [], contactMessagesPagination = {}, orderStatusCounts = {}, topCategories = [], analyticsByDay = [], topFarmsThisWeek = [], flash } = $props();
   let activeView = $state("overview");
@@ -145,9 +146,10 @@
     { view: "products", label: "Products", icon: "▦" },
     { view: "activity", label: "Activity", icon: "◷" },
     { view: "access-control", label: "Access control", icon: "⚿" },
-    { view: "help", label: "Help & guides", icon: "?" }
+    { view: "help", label: "Help & guides", icon: "?" },
+    { view: "profile", label: "My profile", icon: "◎" }
   ].filter((tab) => {
-    if (tab.view === "overview" || tab.view === "help") return true;
+    if (tab.view === "overview" || tab.view === "help" || tab.view === "profile") return true;
     if (tab.view === "access-control") return access.manage_access;
     if (tab.view === "producers" || tab.view === "add-producer") return access.producers;
     if (tab.view === "customers") return access.customers;
@@ -291,9 +293,9 @@
   if (event.key === "Escape") showSearchResults = false;
 }} />
 
-<PortalLayout title="Admin dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
-  <div class="min-h-full bg-[#f6f8f3]">
-  <section class="dashboard-shell mx-auto max-w-[1500px] px-4 py-5 sm:px-5 lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:px-8 lg:py-7" data-dashboard-role="admin">
+<PortalLayout title="Admin dashboard" user={auth.user} {notifications} searchPlaceholder="Search users, products, and orders..." onSearch={(query) => { dashboardSearch = query; showSearchResults = Boolean(query); activeView = "overview"; }} onNavigate={(view) => (activeView = view)}>
+  <div class="min-h-full bg-[#f3f5f4]">
+  <section class="dashboard-shell mx-0 w-full max-w-none px-4 py-5 sm:px-6 lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:px-8 xl:px-10 lg:py-7" data-dashboard-role="admin">
     <header class="flex flex-col justify-between gap-4 md:flex-row md:items-center lg:col-start-2 lg:row-start-1">
       <div class="min-w-0">
         <h1 class="text-2xl font-extrabold tracking-tight text-[#25352d] sm:text-[1.75rem]">{sectionTitle}</h1>
@@ -557,7 +559,7 @@
             <article class={`${card} p-6`}>
               <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="flex items-start gap-4">
-                  <span class={`grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold ${tone(i)}`} aria-hidden="true">{producer.name?.[0] ?? "?"}</span>
+                  {#if producer.profile_photo_url}<img src={producer.profile_photo_url} alt="" class="size-12 shrink-0 rounded-full object-cover" />{:else}<span class={`grid size-12 shrink-0 place-items-center rounded-full text-lg font-bold ${tone(i)}`} aria-hidden="true">{producer.name?.[0] ?? "?"}</span>{/if}
                   <div>
                     <h3 class="text-lg font-bold"><button type="button" class="text-left transition hover:text-[#176b3b] hover:underline" onclick={() => openDetail("producer", producer.id)}>{producer.name}</button></h3>
                     <p class="mt-1 text-sm text-slate-600">{producer.email}{producer.phone ? ` · ${producer.phone}` : ""}</p>
@@ -660,8 +662,10 @@
               <article class={`${card} p-5`}>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div><h3 class="font-bold text-[#173f2a]">{account.name}</h3><p class="mt-1 text-sm text-slate-500">{account.email}</p><p class="mt-1 text-xs font-bold uppercase tracking-wide text-slate-500">{account.role === "admin" ? "Sub-admin" : account.role}</p></div>
-                  {#if !account.is_super_admin}
+                  {#if !account.is_super_admin && !(account.role === "producer" && account.status === "pending")}
                     <button type="button" class={account.status === "suspended" ? btnPrimary : btnWarn} onclick={() => toggleAccountStatus(account)}>{account.status === "suspended" ? "Restore access" : "Suspend account"}</button>
+                  {:else if account.role === "producer" && account.status === "pending"}
+                    <span class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Pending producer review</span>
                   {/if}
                 </div>
                 <form class="mt-5 border-t border-slate-100 pt-4" onsubmit={(event) => updateAccountPermissions(event, account)}>
@@ -707,7 +711,7 @@
             <tbody class="divide-y divide-slate-100">
               {#each customers as customer, i (customer.id)}
                 <tr class="transition hover:bg-[#fafcf9]">
-                  <td class="px-6 py-4"><div class="flex items-center gap-3"><span class={`grid size-9 place-items-center rounded-full font-bold ${tone(i)}`} aria-hidden="true">{customer.name?.[0] ?? "?"}</span><button type="button" class="text-left" onclick={() => openDetail("customer", customer.id)}><span class="block font-semibold transition hover:text-[#176b3b] hover:underline">{customer.name}</span><span class="block text-xs text-slate-500">{customer.email}</span></button></div></td>
+                  <td class="px-6 py-4"><div class="flex items-center gap-3">{#if customer.profile_photo_url}<img src={customer.profile_photo_url} alt="" class="size-9 rounded-full object-cover" />{:else}<span class={`grid size-9 place-items-center rounded-full font-bold ${tone(i)}`} aria-hidden="true">{customer.name?.[0] ?? "?"}</span>{/if}<button type="button" class="text-left" onclick={() => openDetail("customer", customer.id)}><span class="block font-semibold transition hover:text-[#176b3b] hover:underline">{customer.name}</span><span class="block text-xs text-slate-500">{customer.email}</span></button></div></td>
                   <td class="px-6 py-4">{customer.phone ?? "—"}</td>
                   <td class="px-6 py-4 font-semibold">{customer.order_count}</td>
                   <td class="px-6 py-4 font-semibold">{currency.format(customer.total_spent)}</td>
@@ -803,6 +807,12 @@
           </div>
         {/if}
         <DashboardPagination pagination={contactMessagesPagination} pageKey="contact_messages_page" label="Contact messages" only={["contactMessages", "contactMessagesPagination"]} />
+      </section>
+    {:else if activeView === "profile"}
+      <section class="mx-auto mt-8 max-w-4xl">
+        <h2 class="text-2xl font-bold tracking-tight">Administrator profile</h2>
+        <p class="mt-1 text-sm text-slate-600">Update the name and profile photo shown across Modern Farms.</p>
+        <ProfileForm user={auth.user} accent="customer" />
       </section>
     {:else if activeView === "help"}
       <DashboardHelp role="admin" />

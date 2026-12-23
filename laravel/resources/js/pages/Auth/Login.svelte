@@ -1,8 +1,9 @@
 <script>
   import { Link, useForm } from "@inertiajs/svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
+  import SocialSignIn from "../../components/SocialSignIn.svelte";
 
-  let { flash = {}, termsVersion = "" } = $props();
+  let { flash = {}, termsVersion = "", socialProviders = {} } = $props();
   let selectedRole = $state(null);
   let form = useForm({ email: "", password: "", remember: true, role: "", accepted_terms: false, terms_version: "" });
 
@@ -244,6 +245,8 @@
             ></span>
           </button>
         </form>
+
+        <SocialSignIn providers={socialProviders} termsVersion={termsVersion} />
 
         <!-- Footer -->
         <p class="mt-8 border-t border-[#e8eee3] pt-6 text-center text-sm text-slate-600">

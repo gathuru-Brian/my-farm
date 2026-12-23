@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from "svelte";
   import { router, useForm } from "@inertiajs/svelte";
 
   let { user, producers = [], conversations = [], errors = {}, accent = "customer" } = $props();
@@ -12,6 +13,16 @@
   let newConversationForm = useForm({ producer_id: "" });
   let messageForm = useForm({ body: "" });
   let selectedConversation = $derived(conversations.find((conversation) => conversation.id === (selectedId ?? conversations[0]?.id)) ?? null);
+
+  onMount(() => {
+    const refreshMessages = () => {
+      if (document.visibilityState === "visible") {
+        router.reload({ only: ["conversations"], preserveState: true, preserveScroll: true });
+      }
+    };
+    const interval = window.setInterval(refreshMessages, 8000);
+    return () => window.clearInterval(interval);
+  });
 
   const formatTime = (value) => value
     ? new Intl.DateTimeFormat("en-KE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
@@ -77,7 +88,10 @@
           <li>
             <button type="button" class={`w-full rounded-xl px-3 py-3 text-left hover:bg-[#f4f8f5] ${selectedConversation?.id === conversation.id ? "bg-[#edf5ed]" : ""}`} onclick={() => openConversation(conversation)}>
               <span class="flex items-center justify-between gap-2">
-                <span class="truncate font-semibold">{conversation.peer.name}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                  {#if conversation.peer.profile_photo_url}<img src={conversation.peer.profile_photo_url} alt="" class="size-8 shrink-0 rounded-full object-cover" />{:else}<span class="grid size-8 shrink-0 place-items-center rounded-full bg-[#e5f0e5] text-xs font-bold text-[#174b32]">{conversation.peer.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>{/if}
+                  <span class="truncate font-semibold">{conversation.peer.name}</span>
+                </span>
                 {#if conversation.unread_count > 0}<span class={`rounded-full px-2 py-0.5 text-xs font-bold text-white ${theme.badge}`}>{conversation.unread_count}</span>{/if}
               </span>
               <span class="mt-1 block truncate text-xs text-slate-500">{conversation.last_message?.body ?? "No messages yet"}</span>

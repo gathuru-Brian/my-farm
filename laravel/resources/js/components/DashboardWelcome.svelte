@@ -2,16 +2,16 @@
   let { eyebrow, title, description, initials = "", children, accent = "customer", compact = false } = $props();
   const accents = {
     customer: {
-      background: "from-[#1b5636] via-[#276f45] to-[#347a49]",
+      background: "from-[#163b33] via-[#1d5947] to-[#287456]",
       eyebrow: "text-[#d7f0d2]",
       dot: "bg-[#b5d96b]",
-      glow: "rgba(181,217,107,.18)",
+      glow: "rgba(181,217,107,.14)",
     },
     producer: {
-      background: "from-[#49291f] via-[#81412c] to-[#b45a38]",
-      eyebrow: "text-[#ffe1cb]",
-      dot: "bg-[#f4a261]",
-      glow: "rgba(244,162,97,.2)",
+      background: "from-[#122f2b] via-[#174b40] to-[#246c53]",
+      eyebrow: "text-[#d7f0d2]",
+      dot: "bg-[#b5d96b]",
+      glow: "rgba(181,217,107,.15)",
     },
   };
   let theme = $derived(accents[accent] ?? accents.customer);

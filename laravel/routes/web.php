@@ -159,6 +159,12 @@ Route::get('/farms/{farm}', function (Farm $farm) {
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])
         ->name('login');
+    Route::get('/auth/{provider}/redirect', [AuthController::class, 'socialRedirect'])
+        ->whereIn('provider', ['google', 'facebook', 'github'])
+        ->name('social.redirect');
+    Route::get('/auth/{provider}/callback', [AuthController::class, 'socialCallback'])
+        ->whereIn('provider', ['google', 'facebook', 'github'])
+        ->name('social.callback');
     Route::post('/login', [AuthController::class, 'store'])
         ->middleware('throttle:login')
         ->name('login.store');

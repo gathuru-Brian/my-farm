@@ -7,9 +7,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
@@ -17,6 +19,7 @@ class AuthController extends Controller
     {
         return Inertia::render('Auth/Login', [
             'termsVersion' => config('terms.version'),
+            'socialProviders' => $this->socialProviders(),
         ]);
     }
 
@@ -24,7 +27,113 @@ class AuthController extends Controller
     {
         return Inertia::render('Auth/Register', [
             'termsVersion' => config('terms.version'),
+            'socialProviders' => $this->socialProviders(),
         ]);
+    }
+
+    public function socialRedirect(Request $request, string $provider): RedirectResponse
+    {
+        abort_unless(in_array($provider, ['google', 'facebook', 'github'], true), 404);
+        abort_unless($this->socialProviderConfigured($provider), 503, 'Social sign-in is not configured yet.');
+
+        $intent = $request->query('intent', 'login');
+        abort_unless(in_array($intent, ['login', 'register'], true), 422);
+        if ($intent === 'register') {
+            $data = $request->validate([
+                'role' => ['required', Rule::in(['customer', 'producer'])],
+                'accepted_terms' => ['accepted'],
+                'terms_version' => ['required', Rule::in([config('terms.version')])],
+            ]);
+            $request->session()->put('social_login_intent', [
+                'mode' => 'register',
+                'role' => $data['role'],
+                'terms_version' => $data['terms_version'],
+            ]);
+        } else {
+            $request->session()->put('social_login_intent', ['mode' => 'login']);
+        }
+
+        $driver = Socialite::driver($provider);
+        if ($provider === 'github') {
+            $driver->scopes(['user:email']);
+        }
+
+        return $driver->redirect();
+    }
+
+    public function socialCallback(Request $request, string $provider): RedirectResponse
+    {
+        abort_unless(in_array($provider, ['google', 'facebook', 'github'], true), 404);
+        if (! $this->socialProviderConfigured($provider)) {
+            return to_route('login')->withErrors(['email' => 'Social sign-in is not configured yet.']);
+        }
+
+        try {
+            $identity = Socialite::driver($provider)->user();
+        } catch (\Throwable) {
+            $request->session()->forget('social_login_intent');
+
+            return to_route('login')->withErrors(['email' => 'We could not verify that social account. Please try again.']);
+        }
+
+        $email = strtolower(trim((string) $identity->getEmail()));
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $request->session()->forget('social_login_intent');
+
+            return to_route('login')->withErrors(['email' => 'That social account did not provide a usable email address.']);
+        }
+
+        $user = User::query()
+            ->where('social_provider', $provider)
+            ->where('social_provider_id', (string) $identity->getId())
+            ->first();
+        $intent = $request->session()->pull('social_login_intent', ['mode' => 'login']);
+
+        if (! $user && ($intent['mode'] ?? 'login') === 'register') {
+            if (User::query()->where('email', $email)->exists()) {
+                return to_route('login')->withErrors(['email' => 'An account already uses that email. Sign in with its existing method first.']);
+            }
+
+            $role = $intent['role'] ?? 'customer';
+            $user = User::create([
+                'full_name' => trim((string) ($identity->getName() ?: strstr($email, '@', true) ?: 'Modern Farms user')),
+                'email' => $email,
+                'social_provider' => $provider,
+                'social_provider_id' => (string) $identity->getId(),
+                'password_hash' => Str::random(64),
+                'role' => $role,
+                'status' => $role === 'producer' ? 'pending' : 'active',
+                'terms_accepted_at' => now(),
+                'terms_accepted_version' => $intent['terms_version'] ?? config('terms.version'),
+            ]);
+        }
+
+        if (! $user) {
+            return to_route('register')->withErrors(['email' => 'No account is linked to that social sign-in. Create an account first.']);
+        }
+
+        $isPendingProducer = $user->role === 'producer' && $user->status === 'pending';
+        if ($user->status !== 'active' && ! $isPendingProducer) {
+            return to_route('login')->withErrors(['email' => 'This account is not active.']);
+        }
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return to_route('dashboard');
+    }
+
+    /** @return array<string, bool> */
+    private function socialProviders(): array
+    {
+        return collect(['google', 'facebook', 'github'])
+            ->mapWithKeys(fn (string $provider): array => [$provider => $this->socialProviderConfigured($provider)])
+            ->all();
+    }
+
+    private function socialProviderConfigured(string $provider): bool
+    {
+        return filled(config("services.{$provider}.client_id")) && filled(config("services.{$provider}.client_secret"));
     }
 
     public function store(Request $request): RedirectResponse

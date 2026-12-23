@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -49,6 +50,7 @@ class AdminDashboardController extends Controller
                 'email' => $producer->email,
                 'phone' => $producer->phone,
                 'status' => $producer->status,
+                'profile_photo_url' => $producer->profile_photo_path ? Storage::disk('public')->url($producer->profile_photo_path) : null,
                 'created_at' => $producer->created_at?->toIso8601String(),
                 'farms' => $producer->farms->map(fn (Farm $farm): array => [
                     'id' => $farm->id,
@@ -94,6 +96,7 @@ class AdminDashboardController extends Controller
                 'name' => $customer->full_name ?: $customer->email,
                 'email' => $customer->email,
                 'phone' => $customer->phone,
+                'profile_photo_url' => $customer->profile_photo_path ? Storage::disk('public')->url($customer->profile_photo_path) : null,
                 'order_count' => $customer->order_count,
                 'total_spent' => (float) ($customer->total_spent ?? 0),
                 'created_at' => $customer->created_at?->toIso8601String(),
@@ -120,7 +123,7 @@ class AdminDashboardController extends Controller
             ->values();
 
         $orderPaginator = Order::query()
-            ->with(['customer:id,full_name,email', 'items.product.farm'])
+            ->with(['customer:id,full_name,email,profile_photo_path', 'items.product.farm'])
             ->latest('id')
             ->paginate(20, ['*'], 'admin_orders_page')
             ->withQueryString();
@@ -136,6 +139,7 @@ class AdminDashboardController extends Controller
                 'tracking_number' => $order->tracking_number,
                 'estimated_delivery_at' => $order->estimated_delivery_at?->toIso8601String(),
                 'customer_name' => $order->customer?->full_name,
+                'customer_photo_url' => $order->customer?->profile_photo_path ? Storage::disk('public')->url($order->customer->profile_photo_path) : null,
                 'customer_email' => $order->customer?->email,
                 'created_at' => $order->created_at?->toIso8601String(),
                 'items' => $order->items->map(fn ($item): array => [
@@ -419,6 +423,7 @@ class AdminDashboardController extends Controller
     {
         abort_unless($request->user()->is_super_admin, 403);
         abort_unless(in_array($account->role, ['admin', 'producer', 'customer'], true) && ! $account->is_super_admin, 404);
+        abort_if($account->role === 'producer' && $account->status === 'pending', 403, 'Review a pending producer before changing account access.');
         $data = $request->validate(['status' => ['required', Rule::in(['active', 'suspended'])]]);
         $account->forceFill(['status' => $data['status']])->save();
 

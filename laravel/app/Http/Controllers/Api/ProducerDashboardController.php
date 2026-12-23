@@ -15,6 +15,11 @@ class ProducerDashboardController extends Controller
     {
         $producer = $request->user();
         abort_unless($producer->role === 'producer', 403, 'Only producers can access this dashboard');
+        $access = [
+            'farms' => $producer->hasPermission('farms'),
+            'inventory' => $producer->hasPermission('inventory'),
+            'orders' => $producer->hasPermission('orders'),
+        ];
 
         $farms = Farm::query()
             ->where('producer_id', $producer->id)
@@ -42,6 +47,7 @@ class ProducerDashboardController extends Controller
 
         return response()->json([
             'success' => true,
+            'access' => $access,
             'producer' => [
                 'id' => $producer->id,
                 'full_name' => $producer->full_name,
@@ -50,26 +56,26 @@ class ProducerDashboardController extends Controller
                 'status' => $producer->status,
             ],
             'summary' => [
-                'total_farms' => $farms->count(),
-                'total_products' => $products->count(),
-                'total_orders' => $orders->count(),
-                'pending_orders' => $orders->where('status', 'pending')->count(),
-                'confirmed_orders' => $orders->where('status', 'confirmed')->count(),
-                'rejected_orders' => $orders->where('status', 'rejected')->count(),
-                'cancelled_orders' => $orders->whereIn('status', ['cancelled', 'canceled'])->count(),
-                'total_sales' => $orders->where('status', 'confirmed')->sum(
+                'total_farms' => $access['farms'] ? $farms->count() : null,
+                'total_products' => $access['inventory'] ? $products->count() : null,
+                'total_orders' => $access['orders'] ? $orders->count() : null,
+                'pending_orders' => $access['orders'] ? $orders->where('status', 'pending')->count() : null,
+                'confirmed_orders' => $access['orders'] ? $orders->where('status', 'confirmed')->count() : null,
+                'rejected_orders' => $access['orders'] ? $orders->where('status', 'rejected')->count() : null,
+                'cancelled_orders' => $access['orders'] ? $orders->whereIn('status', ['cancelled', 'canceled'])->count() : null,
+                'total_sales' => $access['orders'] ? $orders->where('status', 'confirmed')->sum(
                     fn (Order $order): float => (float) $producerItems($order)->sum('subtotal')
-                ),
-                'total_units_sold' => $products->sum(fn (Product $product): float => (float) $product->quantity_sold),
-                'total_stock_remaining' => $products->sum(fn (Product $product): float => (float) $product->quantity_remaining),
+                ) : null,
+                'total_units_sold' => $access['inventory'] ? $products->sum(fn (Product $product): float => (float) $product->quantity_sold) : null,
+                'total_stock_remaining' => $access['inventory'] ? $products->sum(fn (Product $product): float => (float) $product->quantity_remaining) : null,
             ],
-            'farms' => $farms->map(fn (Farm $farm): array => [
+            'farms' => $access['farms'] ? $farms->map(fn (Farm $farm): array => [
                 'id' => $farm->id,
                 'farm_name' => $farm->farm_name,
                 'location' => $farm->location,
                 'county' => $farm->county,
-            ])->values(),
-            'products' => $products->map(fn (Product $product): array => [
+            ])->values() : [],
+            'products' => $access['inventory'] ? $products->map(fn (Product $product): array => [
                 'id' => $product->id,
                 'name' => $product->name,
                 'category' => $product->category,
@@ -83,8 +89,8 @@ class ProducerDashboardController extends Controller
                 'farm_id' => $product->farm_id,
                 'created_at' => $product->created_at?->toIso8601String(),
                 'updated_at' => $product->updated_at?->toIso8601String(),
-            ])->values(),
-            'orders' => $orders->map(fn (Order $order): array => [
+            ])->values() : [],
+            'orders' => $access['orders'] ? $orders->map(fn (Order $order): array => [
                 'id' => $order->id,
                 'customer_id' => $order->customer_id,
                 'customer_name' => $order->customer?->full_name,
@@ -100,7 +106,7 @@ class ProducerDashboardController extends Controller
                     'unit_price' => (float) $item->unit_price,
                     'subtotal' => (float) $item->subtotal,
                 ])->values(),
-            ])->values(),
+            ])->values() : [],
         ]);
     }
 }

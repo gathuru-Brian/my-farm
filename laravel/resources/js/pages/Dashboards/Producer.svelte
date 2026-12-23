@@ -17,6 +17,9 @@
   let editingFarmId = $state(null);
   let farmEditForm = useForm({ farm_name: "", location: "", county: "", description: "", farm_size: "", farm_size_unit: "acres", phone: "", email: "", status: "active" });
   let productForm = useForm({ farm_id: "", name: "", category: "", description: "", price: "", unit: "kg", quantity_posted: "", image: null });
+  let selectedProductCategory = $state("");
+  let customProductName = $state(false);
+  let customProductUnit = $state(false);
   let editingProductId = $state(null);
   let inventoryForm = useForm({ price: "", quantity_posted: "", status: "available" });
   let bulkForm = useForm({ products: [] });
@@ -27,6 +30,7 @@
   let bulkFileInput = $state(null);
   let autoRefresh = $state(typeof window !== "undefined" && window.localStorage.getItem("modern-farms-producer-auto-refresh") === "true");
   let orderFilter = $state("all");
+  let inventorySearch = $state("");
   let updating = $state({});
   let deliveryForms = $state({});
   let deleting = $state({});
@@ -58,6 +62,17 @@
     "Manila Express",
     "Farm / self delivery",
   ];
+
+  const produceByCategory = {
+    Vegetables: ["Tomatoes", "Kale (Sukuma wiki)", "Spinach", "Cabbage", "Lettuce", "Onions", "Carrots", "Sweet peppers", "Eggplant", "Cucumber", "Green beans", "Peas", "Okra", "Pumpkin", "Broccoli", "Mushrooms"],
+    Fruits: ["Avocado", "Bananas", "Mangoes", "Oranges", "Lemons", "Passion fruit", "Pawpaw", "Pineapple", "Watermelon", "Strawberries", "Guava", "Tree tomato"],
+    "Tubers & Root Crops": ["Irish potatoes", "Sweet potatoes", "Cassava", "Arrowroot", "Yams", "Ginger"],
+    "Cereals & Grains": ["Maize", "Rice", "Wheat", "Sorghum", "Finger millet", "Pearl millet", "Green grams", "Dry beans", "Cowpeas", "Pigeon peas", "Groundnuts"],
+    "Herbs & Spices": ["Coriander (Dhania)", "Garlic", "Chilies", "Rosemary", "Mint", "Basil", "Thyme"],
+    "Eggs & Poultry": ["Chicken eggs", "Chicken", "Duck eggs", "Duck", "Turkey"],
+    Dairy: ["Cow milk", "Goat milk", "Yoghurt", "Fresh cheese"],
+    "Other Farm Produce": ["Honey", "Fresh flowers", "Seedlings"],
+  };
 
   $effect(() => {
     for (const order of orders) {
@@ -128,8 +143,9 @@
       view: "inventory",
     })),
     ...(unreadMessages ? [{ id: "messages", title: "Unread customer messages", detail: `${unreadMessages} conversation${unreadMessages === 1 ? "" : "s"} need a reply.`, view: "messages" }] : []),
-  ]);
+  ].filter((stat) => stat.view === "inventory" ? access.inventory : access.orders));
   let filteredOrders = $derived(orders.filter((o) => orderFilter === "all" || o.status === orderFilter));
+  let visibleProducts = $derived(products.filter((product) => `${product.name} ${product.category} ${product.farm_name ?? ""}`.toLowerCase().includes(inventorySearch.trim().toLowerCase())));
   let selectedOrder = $derived(orders.find((order) => order.id === selectedOrderId) ?? null);
   let lowStockProducts = $derived(stats.low_stock !== undefined
     ? products.filter((product) => Number(product.quantity_remaining) <= Number(stats.low_stock))
@@ -138,7 +154,7 @@
     stats.low_stock !== undefined
       ? products.filter((product) => Number(product.quantity_remaining) <= Number(stats.low_stock))
       : products.filter((product) => Number(product.quantity_remaining) <= 5)
-  )    
+  );
   let initials = $derived((auth.user.full_name ?? "?").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase());
   let firstName = $derived((auth.user.full_name ?? "").trim().split(/\s+/)[0] || "there");
   let greeting = $derived.by(() => {
@@ -175,7 +191,7 @@
     { label: "Available inventory", value: `${stats.inventory ?? 0}`, icon: icons.leaf, tile: "bg-[#e7f3df]", stroke: "#176b3b", view: "inventory", sub: lowStock.length ? `${lowStock.length} running low` : "Stock levels healthy" },
     { label: "Orders", value: stats.orders ?? 0, icon: icons.receipt, tile: "bg-teal-100", stroke: "#0f766e", view: "orders" },
     { label: "Pending orders", value: stats.pending_orders ?? pendingOrders.length, icon: icons.clock, tile: "bg-amber-100", stroke: "#b45309", view: "orders", alert: (stats.pending_orders ?? pendingOrders.length) > 0, sub: "Waiting for your approval" }
-  ]);
+  ].filter((stat) => stat.view === "inventory" ? access.inventory : access.orders));
 
   $effect(() => {
     if (typeof window === "undefined") return;
@@ -262,6 +278,8 @@
       preserveScroll: true,
       onSuccess: () => {
         productForm.resetAndClearErrors();
+        selectedProductCategory = "";
+        customProductName = false;
       },
     });
   }
@@ -530,8 +548,8 @@
   }
 </script>
 
-<PortalLayout title="Producer dashboard" user={auth.user} {notifications} onNavigate={(view) => (activeView = view)}>
-  <section class="dashboard-shell mx-auto max-w-7xl space-y-5 px-5 py-6 lg:px-8 lg:py-8" data-dashboard-role="producer">
+<PortalLayout title="Producer dashboard" user={auth.user} {notifications} stickyFooter searchPlaceholder="Search farms, inventory, or orders..." onSearch={(query) => { inventorySearch = query; activeView = "inventory"; }} onNavigate={(view) => (activeView = view)}>
+  <section class="dashboard-shell mx-0 w-full max-w-none space-y-5 px-4 py-5 sm:px-6 lg:px-8 xl:px-10 lg:py-8" data-dashboard-role="producer">
     <DashboardWelcome compact accent="producer" eyebrow="Producer portal" title={`${greeting}, ${firstName}`} description="Manage your farms, products, inventory and customer orders">
       {#snippet children()}
         {#if auth.user.status === "active"}
@@ -587,8 +605,8 @@
             <p class="mt-2 max-w-2xl text-sm leading-6 text-green-50/80">Approve customer orders, keep listings stocked, and watch sales and inventory move in one focused workspace.</p>
           </div>
           <div class="flex flex-wrap gap-2 lg:justify-end">
-            <button type="button" class="rounded-xl bg-[#c6df9e] px-4 py-2.5 text-sm font-extrabold text-[#173f2a] transition hover:bg-white" onclick={() => (activeView = "orders")}>Manage orders</button>
-            <button type="button" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/15" onclick={() => (activeView = "inventory")}>Update inventory</button>
+            {#if access.orders}<button type="button" class="rounded-xl bg-[#c6df9e] px-4 py-2.5 text-sm font-extrabold text-[#173f2a] transition hover:bg-white" onclick={() => (activeView = "orders")}>Manage orders</button>{/if}
+            {#if access.inventory}<button type="button" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/15" onclick={() => (activeView = "inventory")}>Update inventory</button>{/if}
           </div>
         </div>
       </section>
@@ -597,21 +615,22 @@
         {#each statCards as s}
           <button type="button" onclick={() => (activeView = s.view)} class={`${card} min-h-20 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-xl ${s.alert ? "ring-2 ring-amber-300" : ""}`}>
             <p class="text-sm font-medium text-slate-500">{s.label}</p>
-            <p class="mt-0.5 text-2xl font-extrabold tracking-tight text-[#813f29]">{s.value}</p>
+            <p class="mt-0.5 text-2xl font-extrabold tracking-tight text-[#176b3b]">{s.value}</p>
             {#if s.sub}<p class="mt-0.5 text-xs text-slate-500">{s.sub}</p>{/if}
           </button>
         {/each}
       </div>
 
-      <div class="mt-3">
+      {#if access.analytics}<div class="mt-3">
         <ProducerAnalyticsCharts data={analyticsByDay.slice(-30)} {products} />
-      </div>
+      </div>{/if}
 
       <div class="mt-3 grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
+        {#if access.orders}
         <article class={`${card} min-w-0 p-4 sm:p-5`}>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 class="text-lg font-bold">Orders awaiting your approval</h2><p class="mt-1 text-sm text-slate-500">Accept or decline new orders from customers.</p></div>
-            <button type="button" class="text-sm font-bold text-[#a84c2d] hover:underline" onclick={() => (activeView = "orders")}>View all →</button>
+            <div><h2 class="text-lg font-bold">Confirm orders</h2><p class="mt-1 text-sm text-slate-500">Review new customer orders and confirm the ones you can fulfil.</p></div>
+            <button type="button" class="text-sm font-bold text-[#176b3b] hover:underline" onclick={() => (activeView = "orders")}>View all →</button>
           </div>
           {#if pendingOrders.length === 0}
             <div class="mt-4 flex items-center gap-3 rounded-xl bg-[#fbf0eb] px-4 py-3">
@@ -624,7 +643,11 @@
                 <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div class="min-w-0"><p class="font-bold">#{order.id} · {order.customer_name ?? "Customer"}</p><p class="text-sm text-slate-500">{order.items.length} item{order.items.length === 1 ? "" : "s"} · {currency.format(order.total_amount)}</p></div>
                   <div class="flex flex-wrap gap-2">
-                    <button type="button" class={btnPrimary} onclick={() => openOrderDetails(order)}>Review details</button>
+                    {#if order.delivery_mode === "pickup" || order.delivery_fee_accepted_at}
+                      <button type="button" class={btnPrimary} disabled={updating[order.id]} onclick={() => setOrderStatus(order, "confirmed")}>{updating[order.id] ? "Confirming…" : "Confirm order"}</button>
+                    {:else}
+                      <button type="button" class={btnPrimary} onclick={() => openOrderDetails(order)}>Review & quote delivery</button>
+                    {/if}
                     <button type="button" class={btnDanger} disabled={updating[order.id]} onclick={() => setOrderStatus(order, "cancelled")}>Decline</button>
                   </div>
                   {#if order.delivery_mode !== "pickup" && !order.delivery_fee_accepted_at}
@@ -652,8 +675,10 @@
             {/if}
           </div>
         </article>
+        {/if}
 
         <div class="space-y-3">
+          {#if access.inventory}
           <article class={`${card} p-4 sm:p-5`}>
             <h2 class="text-lg font-bold">Low stock</h2>
             {#if lowStock.length === 0}
@@ -664,13 +689,15 @@
                   <li class="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 text-sm"><span class="font-semibold">{product.name}</span><span class="font-bold text-amber-800">{product.quantity_remaining} {product.unit} left</span></li>
                 {/each}
               </ul>
-              <button type="button" class="mt-3 text-sm font-bold text-[#a84c2d] hover:underline" onclick={() => (activeView = "inventory")}>Update stock →</button>
+              <button type="button" class="mt-3 text-sm font-bold text-[#176b3b] hover:underline" onclick={() => (activeView = "inventory")}>Update stock →</button>
             {/if}
           </article>
+          {/if}
+          {#if access.farms}
           <article class={`${card} p-4 sm:p-5`}>
             <div class="flex items-center justify-between gap-4">
               <h2 class="text-lg font-bold">Your farms</h2>
-              <button type="button" class="text-sm font-bold text-[#a84c2d] hover:underline" onclick={() => (activeView = "farms")}>Manage farms</button>
+              <button type="button" class="text-sm font-bold text-[#176b3b] hover:underline" onclick={() => (activeView = "farms")}>Manage farms</button>
             </div>
             {#if farms.length === 0}
               <p class="mt-4 text-sm text-slate-600">Add a farm to start listing products.</p>
@@ -682,6 +709,7 @@
               </ul>
             {/if}
           </article>
+          {/if}
         </div>
       </div>
     {:else if activeView === "farms"}
@@ -750,7 +778,7 @@
               <table class="w-full min-w-[720px] text-left text-sm">
                 <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Product</th><th scope="col" class="px-6 py-3.5 font-semibold">Price</th><th scope="col" class="px-6 py-3.5 font-semibold">Stock</th><th scope="col" class="px-6 py-3.5 font-semibold">Status</th><th scope="col" class="px-6 py-3.5 font-semibold">Actions</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
-                  {#each products as product (product.id)}
+                  {#each visibleProducts as product (product.id)}
                     <tr class="transition hover:bg-[#fafcf9]">
                       <td class="px-6 py-4"><p class="font-semibold">{product.name}</p><p class="text-xs text-slate-500">{product.farm_name} · {product.category}</p></td>
                       <td class="px-6 py-4">
@@ -778,7 +806,7 @@
                         {#if editingProductId === product.id}
                           <div class="flex gap-3"><button type="button" class="font-bold text-[#176b3b] hover:underline" onclick={() => saveInventory(product)}>Save</button><button type="button" class="font-semibold text-slate-500 hover:underline" onclick={() => (editingProductId = null)}>Cancel</button></div>
                         {:else}
-                          <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><button type="button" class="font-bold text-[#176b3b] hover:underline" onclick={() => startEditingProduct(product)}>Edit stock</button>{#if product.quantity_remaining <= 5 && product.status !== "inactive"}<button type="button" class="font-bold text-[#a84c2d] hover:underline disabled:opacity-50" disabled={inventoryForm.processing} onclick={() => quickRestock(product)}>Add 5 units</button>{/if}<button type="button" class="font-bold text-red-700 hover:underline disabled:opacity-50" aria-label={`Delete ${product.name}`} disabled={deleting[`product-${product.id}`]} onclick={() => deleteProduct(product)}>{deleting[`product-${product.id}`] ? "Deleting…" : "Delete"}</button></div>
+                          <div class="flex flex-wrap items-center gap-x-3 gap-y-2"><button type="button" class="font-bold text-[#176b3b] hover:underline" onclick={() => startEditingProduct(product)}>Edit stock</button>{#if product.quantity_remaining <= 5 && product.status !== "inactive"}<button type="button" class="font-bold text-[#176b3b] hover:underline disabled:opacity-50" disabled={inventoryForm.processing} onclick={() => quickRestock(product)}>Add 5 units</button>{/if}<button type="button" class="font-bold text-red-700 hover:underline disabled:opacity-50" aria-label={`Delete ${product.name}`} disabled={deleting[`product-${product.id}`]} onclick={() => deleteProduct(product)}>{deleting[`product-${product.id}`] ? "Deleting…" : "Delete"}</button></div>
                           {#if deletionErrors[`product-${product.id}`]}<p class="mt-2 max-w-48 text-xs text-red-700" role="alert">{deletionErrors[`product-${product.id}`]}</p>{/if}
                         {/if}
                       </td>
@@ -807,17 +835,44 @@
             <select id="product-farm" value={productForm.farm_id || farms[0]?.id || ""} onchange={(event) => (productForm.farm_id = event.currentTarget.value)} required class={field}>
               {#each farms as farm (farm.id)}<option value={farm.id}>{farm.farm_name}</option>{/each}
             </select>
-            <label for="product-name" class={`${lbl} mt-4`}>Product name</label>
-            <input id="product-name" bind:value={productForm.name} maxlength="150" required class={field} />
-            {#if productForm.errors.name}<p class="mt-1 text-sm text-red-700" role="alert">{productForm.errors.name}</p>{/if}
             <label for="product-category" class={`${lbl} mt-4`}>Category</label>
-            <input id="product-category" bind:value={productForm.category} maxlength="100" required class={field} />
+            <select id="product-category" value={selectedProductCategory} onchange={(event) => { selectedProductCategory = event.currentTarget.value; productForm.category = selectedProductCategory; productForm.name = ""; customProductName = false; }} required class={field}>
+              <option value="">Choose a produce category</option>
+              {#each Object.keys(produceByCategory) as category}
+                <option value={category}>{category}</option>
+              {/each}
+            </select>
+            {#if selectedProductCategory && !customProductName}
+              <label for="product-name" class={`${lbl} mt-4`}>Produce name</label>
+              <select id="product-name" value={productForm.name} onchange={(event) => { customProductName = event.currentTarget.value === "__custom__"; productForm.name = customProductName ? "" : event.currentTarget.value; }} required class={field}>
+                <option value="">Choose produce</option>
+                {#each produceByCategory[selectedProductCategory] as produceName}
+                  <option value={produceName}>{produceName}</option>
+                {/each}
+                <option value="__custom__">Other produce…</option>
+              </select>
+            {/if}
+            {#if selectedProductCategory && customProductName}
+              <label for="product-name-custom" class={`${lbl} mt-4`}>Custom produce name</label>
+              <input id="product-name-custom" bind:value={productForm.name} maxlength="150" required class={field} />
+              <button type="button" class="mt-2 text-sm font-semibold text-[#176b3b] hover:underline" onclick={() => { customProductName = false; productForm.name = ""; }}>Choose a listed produce item</button>
+            {/if}
+            {#if productForm.errors.name}<p class="mt-1 text-sm text-red-700" role="alert">{productForm.errors.name}</p>{/if}
+            {#if productForm.errors.category}<p class="mt-1 text-sm text-red-700" role="alert">{productForm.errors.category}</p>{/if}
             <div class="mt-4 grid grid-cols-2 gap-3">
               <div><label for="product-price" class={lbl}>Price (KES)</label><input id="product-price" bind:value={productForm.price} type="number" min="0" step="0.01" required class={field} /></div>
               <div><label for="product-stock" class={lbl}>Quantity</label><input id="product-stock" bind:value={productForm.quantity_posted} type="number" min="0.01" step="0.01" required class={field} /></div>
             </div>
             <label for="product-unit" class={`${lbl} mt-4`}>Unit</label>
-            <input id="product-unit" bind:value={productForm.unit} maxlength="50" class={field} />
+            <select id="product-unit" value={customProductUnit ? "__custom__" : productForm.unit} onchange={(event) => { customProductUnit = event.currentTarget.value === "__custom__"; if (!customProductUnit) productForm.unit = event.currentTarget.value; else productForm.unit = ""; }} class={field}>
+              {#each [["kg", "Kilogram (kg)"], ["g", "Gram (g)"], ["piece", "Piece"], ["bunch", "Bunch"], ["crate", "Crate"], ["bag", "Bag"], ["box", "Box"], ["tray", "Tray"], ["dozen", "Dozen"], ["litre", "Litre (L)"], ["ml", "Millilitre (ml)"], ["custom", "Other unit..."]] as [value, label]}
+                <option value={value === "custom" ? "__custom__" : value}>{label}</option>
+              {/each}
+            </select>
+            {#if customProductUnit}
+              <label for="product-unit-custom" class={`${lbl} mt-3`}>Custom unit</label>
+              <input id="product-unit-custom" bind:value={productForm.unit} maxlength="50" placeholder="e.g. sack" required class={field} />
+            {/if}
             <label for="product-description" class={`${lbl} mt-4`}>Description</label>
             <textarea id="product-description" bind:value={productForm.description} rows="3" class={field}></textarea>
             <label for="product-image" class={`${lbl} mt-4`}>Product image</label>
@@ -901,14 +956,19 @@
                     <span class={`rounded-full px-3 py-1 text-xs font-bold capitalize ${order.payment_status === "paid" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"}`}>{order.payment_status.replaceAll("_", " ")}</span>
                   </div>
                   {#if order.payment_method === "mpesa_direct"}
-                    <p class="mt-2 text-sm text-slate-600">Confirm only after checking that the submitted transaction appears in your M-Pesa account.</p>
+                    <p class="mt-2 text-sm text-slate-600">Customer payments go directly to the M-Pesa details in your profile. Check your own M-Pesa account before confirming a receipt code here.</p>
                     {#if order.manual_payment_reference}
-                      <p class="mt-2 text-sm"><span class="font-semibold">Customer reference:</span> <span class="font-mono font-bold">{order.manual_payment_reference}</span></p>
+                      <div class="mt-3 rounded-xl bg-[#f4f8f5] p-3">
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Customer payment submitted</p>
+                        <p class="mt-1 font-mono text-base font-extrabold text-[#173f2a]">{order.manual_payment_reference}</p>
+                        {#if order.payment_phone}<p class="mt-1 text-xs text-slate-600">Customer M-Pesa phone: {order.payment_phone}</p>{/if}
+                        {#if order.manual_payment_submitted_at}<p class="mt-1 text-xs text-slate-500">Submitted {formatDate(order.manual_payment_submitted_at)}</p>{/if}
+                      </div>
                       {#if order.payment_status !== "paid"}
-                        <button type="button" class={`${btnPrimary} mt-3`} disabled={confirmingPayments[order.id]} onclick={() => confirmPayment(order)}>{confirmingPayments[order.id] ? "Confirming…" : "Confirm payment received"}</button>
+                        <button type="button" class={`${btnPrimary} mt-3`} disabled={confirmingPayments[order.id]} onclick={() => confirmPayment(order)}>{confirmingPayments[order.id] ? "Confirming…" : "I verified this payment"}</button>
                       {/if}
                     {:else}
-                      <p class="mt-2 text-sm text-amber-800">Waiting for the customer to submit their M-Pesa reference.</p>
+                      <p class="mt-2 text-sm text-amber-800">{order.status === "delivered" ? "Waiting for the customer to submit their M-Pesa reference." : "The customer can submit their M-Pesa reference after the order is shipped and marked delivered."}</p>
                     {/if}
                   {:else if order.payment_method === "pay_on_delivery"}
                     <p class="mt-2 text-sm text-slate-600">Pay on delivery. Confirm collection only after the order is delivered.</p>
@@ -1013,7 +1073,7 @@
               <thead class="bg-[#f4f8f5] text-xs uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-6 py-3.5 font-semibold">Customer</th><th scope="col" class="px-6 py-3.5 font-semibold">Orders</th><th scope="col" class="px-6 py-3.5 font-semibold">Order value</th></tr></thead>
               <tbody class="divide-y divide-slate-100">
                 {#each customers as customer (customer.id)}
-                  <tr class="transition hover:bg-[#fafcf9]"><td class="px-6 py-4"><div class="flex items-center gap-3"><span class="grid size-9 place-items-center rounded-full bg-blue-100 font-bold text-blue-800" aria-hidden="true">{customer.name?.[0] ?? "?"}</span><div><p class="font-semibold">{customer.name}</p><p class="text-xs text-slate-500">{customer.email ?? "Email not provided"}</p></div></div></td><td class="px-6 py-4 font-semibold">{customer.orders}</td><td class="px-6 py-4 font-semibold">{currency.format(customer.total_value)}</td></tr>
+                  <tr class="transition hover:bg-[#fafcf9]"><td class="px-6 py-4"><div class="flex items-center gap-3">{#if customer.profile_photo_url}<img src={customer.profile_photo_url} alt="" class="size-9 rounded-full object-cover" />{:else}<span class="grid size-9 place-items-center rounded-full bg-blue-100 font-bold text-blue-800" aria-hidden="true">{customer.name?.[0] ?? "?"}</span>{/if}<div><p class="font-semibold">{customer.name}</p><p class="text-xs text-slate-500">{customer.email ?? "Email not provided"}</p></div></div></td><td class="px-6 py-4 font-semibold">{customer.orders}</td><td class="px-6 py-4 font-semibold">{currency.format(customer.total_value)}</td></tr>
                 {/each}
               </tbody>
             </table>
@@ -1111,6 +1171,7 @@
                   <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Delivery address</dt><dd class="mt-1 font-semibold text-slate-700">{selectedOrder.delivery_address || "Not provided"}</dd></div>
                   <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Delivery mode</dt><dd class="mt-1 font-semibold capitalize text-slate-700">{selectedOrder.delivery_mode}</dd></div>
                   <div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Payment</dt><dd class="mt-1 font-semibold capitalize text-slate-700">{selectedOrder.payment_method.replaceAll("_", " ")}</dd></div>
+                  {#if selectedOrder.payment_phone}<div class="rounded-xl bg-[#f7faf6] p-3"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer M-Pesa number</dt><dd class="mt-1 font-semibold text-slate-700">{selectedOrder.payment_phone}</dd></div>{/if}
                 </dl>
               </article>
               <article class={`${card} p-5`}>
@@ -1139,7 +1200,12 @@
               </article>
               {#if orderStatusErrors[selectedOrder.id]}<p class="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{orderStatusErrors[selectedOrder.id]}</p>{/if}
               <div class="sticky bottom-0 grid gap-2 rounded-2xl border border-slate-100 bg-white p-3 shadow-lg">
-                {#if selectedOrder.delivery_mode !== "pickup" && !selectedOrder.delivery_fee_accepted_at}<button type="button" class={btnPrimary} onclick={() => { closeOrderDetails(); activeView = "orders"; }}>Add or review delivery quote</button>{:else}<button type="button" class={btnPrimary} disabled={updating[selectedOrder.id]} onclick={approveSelectedOrder}>{updating[selectedOrder.id] ? "Approving…" : "Approve order"}</button>{/if}
+                {#if selectedOrder.delivery_mode !== "pickup" && !selectedOrder.delivery_fee_accepted_at}
+                  <button type="button" class={btnPrimary} onclick={() => { closeOrderDetails(); activeView = "orders"; }}>Add or review delivery quote</button>
+                  <button type="button" class={btnPrimary} disabled title="The customer must accept the delivery quote before you can confirm this order">Confirm order · awaiting quote acceptance</button>
+                {:else}
+                  <button type="button" class={btnPrimary} disabled={updating[selectedOrder.id]} onclick={approveSelectedOrder}>{updating[selectedOrder.id] ? "Confirming…" : "Confirm order"}</button>
+                {/if}
                 <button type="button" class={btnDanger} disabled={updating[selectedOrder.id]} onclick={declineSelectedOrder}>{updating[selectedOrder.id] ? "Updating…" : "Decline order"}</button>
               </div>
             </aside>

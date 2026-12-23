@@ -18,6 +18,9 @@ class ProfileController extends Controller
                 ? strtolower(trim((string) $request->input('username')))
                 : null,
         ]);
+        $mpesaNumberRule = $isProducer && $request->input('mpesa_account_type') === 'phone'
+            ? 'regex:/^(?:(?:\+?254)|0)?[17]\d{8}$/'
+            : 'digits_between:5,10';
 
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:150'],
@@ -31,10 +34,10 @@ class ProfileController extends Controller
             ],
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^(?:(?:\+?254)|0)?[17]\d{8}$/'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'mpesa_account_type' => [$isProducer ? 'nullable' : 'prohibited', Rule::in(['till', 'paybill'])],
-            'mpesa_business_number' => [$isProducer ? 'nullable' : 'prohibited', 'string', 'max:30'],
-            'mpesa_account_number' => [$isProducer ? 'nullable' : 'prohibited', 'string', 'max:50'],
-            'mpesa_account_name' => [$isProducer ? 'nullable' : 'prohibited', 'string', 'max:150'],
+            'mpesa_account_type' => [$isProducer ? 'nullable' : 'prohibited', Rule::in(['till', 'paybill', 'phone'])],
+            'mpesa_business_number' => [$isProducer ? 'nullable' : 'prohibited', 'required_with:mpesa_account_type', 'string', 'max:30', $mpesaNumberRule],
+            'mpesa_account_number' => [$isProducer ? 'nullable' : 'prohibited', 'required_if:mpesa_account_type,paybill', 'prohibited_unless:mpesa_account_type,paybill', 'string', 'max:50'],
+            'mpesa_account_name' => [$isProducer ? 'nullable' : 'prohibited', 'required_with:mpesa_account_type', 'string', 'max:150'],
         ]);
 
         $oldPhoto = $user->profile_photo_path;
@@ -47,9 +50,9 @@ class ProfileController extends Controller
         if ($isProducer) {
             $user->fill([
                 'mpesa_account_type' => $data['mpesa_account_type'] ?? null,
-                'mpesa_business_number' => $data['mpesa_business_number'] ?? null,
-                'mpesa_account_number' => $data['mpesa_account_number'] ?? null,
-                'mpesa_account_name' => $data['mpesa_account_name'] ?? null,
+                'mpesa_business_number' => ($data['mpesa_account_type'] ?? null) ? ($data['mpesa_business_number'] ?? null) : null,
+                'mpesa_account_number' => ($data['mpesa_account_type'] ?? null) === 'paybill' ? ($data['mpesa_account_number'] ?? null) : null,
+                'mpesa_account_name' => $data['mpesa_account_type'] ? ($data['mpesa_account_name'] ?? null) : null,
             ]);
         }
 

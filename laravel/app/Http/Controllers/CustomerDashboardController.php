@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -45,7 +46,7 @@ class CustomerDashboardController extends Controller
             ->whereHas('farm', fn ($farmsQuery) => $farmsQuery
                 ->where('status', 'active')
                 ->whereHas('producer', fn ($producerQuery) => $producerQuery->where('status', 'active')));
-        $productPaginator = $productQuery()->latest()->paginate(24, ['*'], 'products_page')->withQueryString();
+        $productPaginator = $productQuery()->latest()->paginate(12, ['*'], 'products_page')->withQueryString();
         $products = $productPaginator->getCollection()
             ->map(fn (Product $product): array => [
                 'id' => $product->id,
@@ -63,6 +64,8 @@ class CustomerDashboardController extends Controller
                 'farm_county' => $product->farm?->county,
                 'producer_id' => $product->farm?->producer?->id,
                 'producer_name' => $product->farm?->producer?->full_name,
+                'producer_phone' => $product->farm?->producer?->phone,
+                'producer_photo_url' => $product->farm?->producer?->profile_photo_path ? Storage::disk('public')->url($product->farm->producer->profile_photo_path) : null,
                 'created_at' => $product->created_at?->toIso8601String(),
             ])
             ->values();
@@ -90,6 +93,7 @@ class CustomerDashboardController extends Controller
                 'delivery_fee_accepted_at' => $order->delivery_fee_accepted_at?->toIso8601String(),
                 'delivery_mode' => $order->delivery_mode,
                 'payment_method' => $order->payment_method,
+                'payment_phone' => $order->payment_phone,
                 'manual_payment_reference' => $order->manual_payment_reference,
                 'manual_payment_submitted_at' => $order->manual_payment_submitted_at?->toIso8601String(),
                 'manual_payment_confirmed_at' => $order->manual_payment_confirmed_at?->toIso8601String(),
@@ -139,10 +143,11 @@ class CustomerDashboardController extends Controller
             ->where('status', 'active')
             ->whereHas('farms', fn ($farmsQuery) => $farmsQuery->where('status', 'active'))
             ->orderBy('full_name')
-            ->get(['id', 'full_name'])
+            ->get(['id', 'full_name', 'profile_photo_path'])
             ->map(fn (User $producer): array => [
                 'id' => $producer->id,
                 'name' => $producer->full_name,
+                'profile_photo_url' => $producer->profile_photo_path ? Storage::disk('public')->url($producer->profile_photo_path) : null,
             ])
             ->values();
 
@@ -255,14 +260,30 @@ class CustomerDashboardController extends Controller
             'delivery_mode' => $request->input('delivery_mode', 'standard'),
         ]);
 
+        $postalAddresses = json_decode(
+            file_get_contents(resource_path('data/kenya-postal-addresses.json')),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        )['addresses'];
+
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')],
             'items.*.quantity' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
-            'delivery_address' => ['required', 'string', 'max:255'],
+            'delivery_address' => ['required', 'string', 'max:180'],
+            'delivery_postal_choice' => ['required', 'string', Rule::in(array_column($postalAddresses, 'id'))],
             'payment_method' => ['required', Rule::in(['mpesa_direct', 'pay_on_delivery'])],
+            'payment_phone' => ['required_if:payment_method,mpesa_direct', 'string', 'max:30', 'regex:/^(?:(?:\+?254)|0)?[17]\d{8}$/'],
             'delivery_mode' => ['required', Rule::in(['standard', 'express', 'pickup'])],
         ]);
+
+        $postalAddress = collect($postalAddresses)->firstWhere('id', $data['delivery_postal_choice']);
+        $data['delivery_address'] = trim($data['delivery_address']).', '.$postalAddress['office'].' '.$postalAddress['code'].', Kenya';
+        unset($data['delivery_postal_choice']);
+        if ($data['payment_method'] === 'pay_on_delivery') {
+            $data['payment_phone'] = null;
+        }
 
         $orders = $placeOrder->handle($request->user(), $data);
 
@@ -299,6 +320,11 @@ class CustomerDashboardController extends Controller
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
             abort_unless($lockedOrder->payment_method === 'mpesa_direct' && $lockedOrder->status !== 'cancelled', 409);
             abort_if($lockedOrder->payment_status === 'paid', 409);
+            if ($lockedOrder->status !== 'delivered') {
+                throw ValidationException::withMessages([
+                    'reference' => 'You can submit your M-Pesa receipt code after the order has been shipped and marked delivered.',
+                ]);
+            }
             if (! $lockedOrder->delivery_fee_quoted_at || ! $lockedOrder->delivery_fee_accepted_at) {
                 throw ValidationException::withMessages([
                     'reference' => 'Accept the producer’s delivery quote before submitting payment.',

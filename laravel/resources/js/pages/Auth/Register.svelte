@@ -1,8 +1,9 @@
 <script>
   import { Link, useForm } from "@inertiajs/svelte";
   import PortalLayout from "../../components/PortalLayout.svelte";
+  import SocialSignIn from "../../components/SocialSignIn.svelte";
 
-  let { termsVersion = "" } = $props();
+  let { termsVersion = "", socialProviders = {} } = $props();
   let selectedRole = $state(null);
   let form = useForm({
     full_name: "",
@@ -137,6 +138,8 @@
           {form.processing ? "Creating account…" : "Create account"}
         </button>
       </form>
+
+      <SocialSignIn providers={socialProviders} intent="register" role={form.role} {termsVersion} acceptedTerms={form.accepted_terms} />
 
       <p class="mt-7 border-t border-[#edf0e9] pt-6 text-center text-sm text-slate-600">
         Already registered? <Link href="/login" class="font-bold text-[#176b3b] hover:underline">Sign in</Link>

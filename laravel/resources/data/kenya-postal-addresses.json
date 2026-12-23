@@ -1,0 +1,2366 @@
+{
+  "source": "Postal Corporation of Kenya, List of Post Office Branches Countrywide (July 2025)",
+  "source_url": "https://posta.co.ke/wp-content/uploads/2026/02/The-following-is-the-list-of-Postal-Corporation-of-Kenya-properties-that-was-omitted-from-Clause-1-of-the-Terms-of-Reference-TORs.pdf",
+  "addresses": [
+    {
+      "id": "00100|NAIROBI GPO",
+      "code": "00100",
+      "office": "NAIROBI GPO"
+    },
+    {
+      "id": "00200|CITY SQUARE",
+      "code": "00200",
+      "office": "CITY SQUARE"
+    },
+    {
+      "id": "00202|KNH",
+      "code": "00202",
+      "office": "KNH"
+    },
+    {
+      "id": "00204|ATHI RIVER",
+      "code": "00204",
+      "office": "ATHI RIVER"
+    },
+    {
+      "id": "00206|KISERIAN",
+      "code": "00206",
+      "office": "KISERIAN"
+    },
+    {
+      "id": "00207|NAMANGA",
+      "code": "00207",
+      "office": "NAMANGA"
+    },
+    {
+      "id": "00208|NGONG HILLS",
+      "code": "00208",
+      "office": "NGONG HILLS"
+    },
+    {
+      "id": "00209|LOITOKITOK",
+      "code": "00209",
+      "office": "LOITOKITOK"
+    },
+    {
+      "id": "00216|GITHUNGURI",
+      "code": "00216",
+      "office": "GITHUNGURI"
+    },
+    {
+      "id": "00217|LIMURU",
+      "code": "00217",
+      "office": "LIMURU"
+    },
+    {
+      "id": "00219|KARURI",
+      "code": "00219",
+      "office": "KARURI"
+    },
+    {
+      "id": "00220|KIJABE",
+      "code": "00220",
+      "office": "KIJABE"
+    },
+    {
+      "id": "00221|MATATHIA",
+      "code": "00221",
+      "office": "MATATHIA"
+    },
+    {
+      "id": "00222|UPLANDS",
+      "code": "00222",
+      "office": "UPLANDS"
+    },
+    {
+      "id": "00223|KAGWE",
+      "code": "00223",
+      "office": "KAGWE"
+    },
+    {
+      "id": "00227|KINALE",
+      "code": "00227",
+      "office": "KINALE"
+    },
+    {
+      "id": "00229|NDERU",
+      "code": "00229",
+      "office": "NDERU"
+    },
+    {
+      "id": "00232|RUIRU",
+      "code": "00232",
+      "office": "RUIRU"
+    },
+    {
+      "id": "00241|KITENGELA",
+      "code": "00241",
+      "office": "KITENGELA"
+    },
+    {
+      "id": "00300|RONALD NGALA",
+      "code": "00300",
+      "office": "RONALD NGALA"
+    },
+    {
+      "id": "00400|TOM MBOYA",
+      "code": "00400",
+      "office": "TOM MBOYA"
+    },
+    {
+      "id": "00500|ENTERPRISE RD",
+      "code": "00500",
+      "office": "ENTERPRISE RD"
+    },
+    {
+      "id": "00501|JKIA",
+      "code": "00501",
+      "office": "JKIA"
+    },
+    {
+      "id": "00502|KAREN",
+      "code": "00502",
+      "office": "KAREN"
+    },
+    {
+      "id": "00503|MBAGATHI",
+      "code": "00503",
+      "office": "MBAGATHI"
+    },
+    {
+      "id": "00504|MCHUMBI ROAD",
+      "code": "00504",
+      "office": "MCHUMBI ROAD"
+    },
+    {
+      "id": "00505|NGONG ROAD",
+      "code": "00505",
+      "office": "NGONG ROAD"
+    },
+    {
+      "id": "00506|NYAYO STADIUM",
+      "code": "00506",
+      "office": "NYAYO STADIUM"
+    },
+    {
+      "id": "00507|VIWANDANI",
+      "code": "00507",
+      "office": "VIWANDANI"
+    },
+    {
+      "id": "00508|YAYA TOWERS",
+      "code": "00508",
+      "office": "YAYA TOWERS"
+    },
+    {
+      "id": "00509|LANGATA",
+      "code": "00509",
+      "office": "LANGATA"
+    },
+    {
+      "id": "00510|MAKONGENI",
+      "code": "00510",
+      "office": "MAKONGENI"
+    },
+    {
+      "id": "00511|ONGATA RONGAI",
+      "code": "00511",
+      "office": "ONGATA RONGAI"
+    },
+    {
+      "id": "00515|BURUBURU",
+      "code": "00515",
+      "office": "BURUBURU"
+    },
+    {
+      "id": "00516|DANDORA",
+      "code": "00516",
+      "office": "DANDORA"
+    },
+    {
+      "id": "00517|UHURU GARDENS",
+      "code": "00517",
+      "office": "UHURU GARDENS"
+    },
+    {
+      "id": "00518|KAYOLE",
+      "code": "00518",
+      "office": "KAYOLE"
+    },
+    {
+      "id": "00519|MLOLONGO",
+      "code": "00519",
+      "office": "MLOLONGO"
+    },
+    {
+      "id": "00520|RUAI",
+      "code": "00520",
+      "office": "RUAI"
+    },
+    {
+      "id": "00521|EMBAKASI",
+      "code": "00521",
+      "office": "EMBAKASI"
+    },
+    {
+      "id": "00522|MAKADARA",
+      "code": "00522",
+      "office": "MAKADARA"
+    },
+    {
+      "id": "00523|HUDUMA KIBRA",
+      "code": "00523",
+      "office": "HUDUMA KIBRA"
+    },
+    {
+      "id": "00600|NGARA RD",
+      "code": "00600",
+      "office": "NGARA RD"
+    },
+    {
+      "id": "00601|GIGIRI",
+      "code": "00601",
+      "office": "GIGIRI"
+    },
+    {
+      "id": "00603|LAVINGTON",
+      "code": "00603",
+      "office": "LAVINGTON"
+    },
+    {
+      "id": "00604|LOWER KABETE",
+      "code": "00604",
+      "office": "LOWER KABETE"
+    },
+    {
+      "id": "00605|UTHIRU",
+      "code": "00605",
+      "office": "UTHIRU"
+    },
+    {
+      "id": "00606|SARIT CENTRE",
+      "code": "00606",
+      "office": "SARIT CENTRE"
+    },
+    {
+      "id": "00607|KAMITI",
+      "code": "00607",
+      "office": "KAMITI"
+    },
+    {
+      "id": "00609|KENYATTA UNIVERSITY",
+      "code": "00609",
+      "office": "KENYATTA UNIVERSITY"
+    },
+    {
+      "id": "00610|EASTLEIGH",
+      "code": "00610",
+      "office": "EASTLEIGH"
+    },
+    {
+      "id": "00611|MATHARE VALLEY",
+      "code": "00611",
+      "office": "MATHARE VALLEY"
+    },
+    {
+      "id": "00614|WANGIGE",
+      "code": "00614",
+      "office": "WANGIGE"
+    },
+    {
+      "id": "00618|RUARAKA",
+      "code": "00618",
+      "office": "RUARAKA"
+    },
+    {
+      "id": "00619|MUTHAIGA",
+      "code": "00619",
+      "office": "MUTHAIGA"
+    },
+    {
+      "id": "00620|MOBIL PLAZA",
+      "code": "00620",
+      "office": "MOBIL PLAZA"
+    },
+    {
+      "id": "00621|VILLAGE MARKET",
+      "code": "00621",
+      "office": "VILLAGE MARKET"
+    },
+    {
+      "id": "00623|PARKLANDS",
+      "code": "00623",
+      "office": "PARKLANDS"
+    },
+    {
+      "id": "00625|KANGEMI",
+      "code": "00625",
+      "office": "KANGEMI"
+    },
+    {
+      "id": "00626|GITHURAI",
+      "code": "00626",
+      "office": "GITHURAI"
+    },
+    {
+      "id": "00628|DIAMOND PLAZA",
+      "code": "00628",
+      "office": "DIAMOND PLAZA"
+    },
+    {
+      "id": "00800|WESTLANDS",
+      "code": "00800",
+      "office": "WESTLANDS"
+    },
+    {
+      "id": "00900|KIAMBU",
+      "code": "00900",
+      "office": "KIAMBU"
+    },
+    {
+      "id": "00901|NGEWA",
+      "code": "00901",
+      "office": "NGEWA"
+    },
+    {
+      "id": "00902|KIKUYU",
+      "code": "00902",
+      "office": "KIKUYU"
+    },
+    {
+      "id": "01000|THIKA",
+      "code": "01000",
+      "office": "THIKA"
+    },
+    {
+      "id": "01001|KALIMONI",
+      "code": "01001",
+      "office": "KALIMONI"
+    },
+    {
+      "id": "01002|MADARAKA",
+      "code": "01002",
+      "office": "MADARAKA"
+    },
+    {
+      "id": "01003|GITUAMBA",
+      "code": "01003",
+      "office": "GITUAMBA"
+    },
+    {
+      "id": "01004|KANJUKU",
+      "code": "01004",
+      "office": "KANJUKU"
+    },
+    {
+      "id": "01013|GATURA",
+      "code": "01013",
+      "office": "GATURA"
+    },
+    {
+      "id": "01015|ITHANGA",
+      "code": "01015",
+      "office": "ITHANGA"
+    },
+    {
+      "id": "01020|KENOL",
+      "code": "01020",
+      "office": "KENOL"
+    },
+    {
+      "id": "01028|GATUKUYU",
+      "code": "01028",
+      "office": "GATUKUYU"
+    },
+    {
+      "id": "01030|GATUNDU",
+      "code": "01030",
+      "office": "GATUNDU"
+    },
+    {
+      "id": "01031|KINDARUMA",
+      "code": "01031",
+      "office": "KINDARUMA"
+    },
+    {
+      "id": "01034|KANDARA",
+      "code": "01034",
+      "office": "KANDARA"
+    },
+    {
+      "id": "01100|KAJIADO",
+      "code": "01100",
+      "office": "KAJIADO"
+    },
+    {
+      "id": "10100|NYERI",
+      "code": "10100",
+      "office": "NYERI"
+    },
+    {
+      "id": "10101|KARATINA",
+      "code": "10101",
+      "office": "KARATINA"
+    },
+    {
+      "id": "10102|KIGANJO",
+      "code": "10102",
+      "office": "KIGANJO"
+    },
+    {
+      "id": "10103|MUKURWEINI",
+      "code": "10103",
+      "office": "MUKURWEINI"
+    },
+    {
+      "id": "10104|MWEIGA",
+      "code": "10104",
+      "office": "MWEIGA"
+    },
+    {
+      "id": "10105|NARUMORU",
+      "code": "10105",
+      "office": "NARUMORU"
+    },
+    {
+      "id": "10106|OTHAYA",
+      "code": "10106",
+      "office": "OTHAYA"
+    },
+    {
+      "id": "10107|ENDARASHA",
+      "code": "10107",
+      "office": "ENDARASHA"
+    },
+    {
+      "id": "10108|GIAKANJA",
+      "code": "10108",
+      "office": "GIAKANJA"
+    },
+    {
+      "id": "10109|GAKERE ROAD POST OFFICE",
+      "code": "10109",
+      "office": "GAKERE ROAD POST OFFICE"
+    },
+    {
+      "id": "10133|RURINGU",
+      "code": "10133",
+      "office": "RURINGU"
+    },
+    {
+      "id": "10200|MURANGA",
+      "code": "10200",
+      "office": "MURANGA"
+    },
+    {
+      "id": "10201|KAHURO",
+      "code": "10201",
+      "office": "KAHURO"
+    },
+    {
+      "id": "10202|KANGEMA",
+      "code": "10202",
+      "office": "KANGEMA"
+    },
+    {
+      "id": "10203|KIGUMO",
+      "code": "10203",
+      "office": "KIGUMO"
+    },
+    {
+      "id": "10204|KIRIAINI",
+      "code": "10204",
+      "office": "KIRIAINI"
+    },
+    {
+      "id": "10205|MARAGUA",
+      "code": "10205",
+      "office": "MARAGUA"
+    },
+    {
+      "id": "10206|KAHUHIA",
+      "code": "10206",
+      "office": "KAHUHIA"
+    },
+    {
+      "id": "10207|KIHOYA SUB POST OFFICE",
+      "code": "10207",
+      "office": "KIHOYA SUB POST OFFICE"
+    },
+    {
+      "id": "10208|SABASABA",
+      "code": "10208",
+      "office": "SABASABA"
+    },
+    {
+      "id": "10209|GITUGI SUB POST OFFICE",
+      "code": "10209",
+      "office": "GITUGI SUB POST OFFICE"
+    },
+    {
+      "id": "10210|GACHARAGEINI",
+      "code": "10210",
+      "office": "GACHARAGEINI"
+    },
+    {
+      "id": "10213|GIKOE",
+      "code": "10213",
+      "office": "GIKOE"
+    },
+    {
+      "id": "10218|KANGARI",
+      "code": "10218",
+      "office": "KANGARI"
+    },
+    {
+      "id": "10226|KAMBITI SUB POST OFFICE",
+      "code": "10226",
+      "office": "KAMBITI SUB POST OFFICE"
+    },
+    {
+      "id": "10230|SAGANA",
+      "code": "10230",
+      "office": "SAGANA"
+    },
+    {
+      "id": "10232|GAKUNGU",
+      "code": "10232",
+      "office": "GAKUNGU"
+    },
+    {
+      "id": "10244|KORA",
+      "code": "10244",
+      "office": "KORA"
+    },
+    {
+      "id": "10300|KERUGOYA",
+      "code": "10300",
+      "office": "KERUGOYA"
+    },
+    {
+      "id": "10301|KIANYAGA",
+      "code": "10301",
+      "office": "KIANYAGA"
+    },
+    {
+      "id": "10302|BARICHO",
+      "code": "10302",
+      "office": "BARICHO"
+    },
+    {
+      "id": "10303|WANGURU",
+      "code": "10303",
+      "office": "WANGURU"
+    },
+    {
+      "id": "10304|KUTUS",
+      "code": "10304",
+      "office": "KUTUS"
+    },
+    {
+      "id": "10306|KAGIO",
+      "code": "10306",
+      "office": "KAGIO"
+    },
+    {
+      "id": "10307|KAGUMO",
+      "code": "10307",
+      "office": "KAGUMO"
+    },
+    {
+      "id": "10309|KIAMUTUGU",
+      "code": "10309",
+      "office": "KIAMUTUGU"
+    },
+    {
+      "id": "10400|NANYUKI",
+      "code": "10400",
+      "office": "NANYUKI"
+    },
+    {
+      "id": "10401|DOLDOL",
+      "code": "10401",
+      "office": "DOLDOL"
+    },
+    {
+      "id": "10406|TIMAU",
+      "code": "10406",
+      "office": "TIMAU"
+    },
+    {
+      "id": "10407|HUDUMA NANYUKI",
+      "code": "10407",
+      "office": "HUDUMA NANYUKI"
+    },
+    {
+      "id": "20100|NAKURU",
+      "code": "20100",
+      "office": "NAKURU"
+    },
+    {
+      "id": "20101|BONDENI",
+      "code": "20101",
+      "office": "BONDENI"
+    },
+    {
+      "id": "20102|ELBURGON",
+      "code": "20102",
+      "office": "ELBURGON"
+    },
+    {
+      "id": "20103|ELDAMA RAVINE",
+      "code": "20103",
+      "office": "ELDAMA RAVINE"
+    },
+    {
+      "id": "20104|MENENGAI",
+      "code": "20104",
+      "office": "MENENGAI"
+    },
+    {
+      "id": "20105|MOGOTIO",
+      "code": "20105",
+      "office": "MOGOTIO"
+    },
+    {
+      "id": "20106|MOLO",
+      "code": "20106",
+      "office": "MOLO"
+    },
+    {
+      "id": "20107|NJORO",
+      "code": "20107",
+      "office": "NJORO"
+    },
+    {
+      "id": "20108|RONGAI",
+      "code": "20108",
+      "office": "RONGAI"
+    },
+    {
+      "id": "20109|SUBUKIA",
+      "code": "20109",
+      "office": "SUBUKIA"
+    },
+    {
+      "id": "20110|TIMBER MILLS",
+      "code": "20110",
+      "office": "TIMBER MILLS"
+    },
+    {
+      "id": "20112|LANET",
+      "code": "20112",
+      "office": "LANET"
+    },
+    {
+      "id": "20113|BAHATI",
+      "code": "20113",
+      "office": "BAHATI"
+    },
+    {
+      "id": "20114|KABAZI",
+      "code": "20114",
+      "office": "KABAZI"
+    },
+    {
+      "id": "20115|EGERTON",
+      "code": "20115",
+      "office": "EGERTON"
+    },
+    {
+      "id": "20116|GILGIL",
+      "code": "20116",
+      "office": "GILGIL"
+    },
+    {
+      "id": "20117|NAIVASHA",
+      "code": "20117",
+      "office": "NAIVASHA"
+    },
+    {
+      "id": "20124|MIRANGINE",
+      "code": "20124",
+      "office": "MIRANGINE"
+    },
+    {
+      "id": "20131|KERINGET",
+      "code": "20131",
+      "office": "KERINGET"
+    },
+    {
+      "id": "20147|M/MAHIU",
+      "code": "20147",
+      "office": "M/MAHIU"
+    },
+    {
+      "id": "20152|OLENGURUONE",
+      "code": "20152",
+      "office": "OLENGURUONE"
+    },
+    {
+      "id": "20157|KABARAK",
+      "code": "20157",
+      "office": "KABARAK"
+    },
+    {
+      "id": "20200|KERICHO",
+      "code": "20200",
+      "office": "KERICHO"
+    },
+    {
+      "id": "20201|KABIANGA",
+      "code": "20201",
+      "office": "KABIANGA"
+    },
+    {
+      "id": "20202|KIPKELION",
+      "code": "20202",
+      "office": "KIPKELION"
+    },
+    {
+      "id": "20203|LONDIANI",
+      "code": "20203",
+      "office": "LONDIANI"
+    },
+    {
+      "id": "20204|RORET",
+      "code": "20204",
+      "office": "RORET"
+    },
+    {
+      "id": "20205|SOSIOT",
+      "code": "20205",
+      "office": "SOSIOT"
+    },
+    {
+      "id": "20209|FORT TERNAN",
+      "code": "20209",
+      "office": "FORT TERNAN"
+    },
+    {
+      "id": "20210|LITEIN",
+      "code": "20210",
+      "office": "LITEIN"
+    },
+    {
+      "id": "20211|KAPSOIT",
+      "code": "20211",
+      "office": "KAPSOIT"
+    },
+    {
+      "id": "20213|KIPTERE",
+      "code": "20213",
+      "office": "KIPTERE"
+    },
+    {
+      "id": "20217|CHESINENDE",
+      "code": "20217",
+      "office": "CHESINENDE"
+    },
+    {
+      "id": "20225|KIMULOT",
+      "code": "20225",
+      "office": "KIMULOT"
+    },
+    {
+      "id": "20300|NYAHURURU",
+      "code": "20300",
+      "office": "NYAHURURU"
+    },
+    {
+      "id": "20301|MIHARATI",
+      "code": "20301",
+      "office": "MIHARATI"
+    },
+    {
+      "id": "20302|OLJOROROK",
+      "code": "20302",
+      "office": "OLJOROROK"
+    },
+    {
+      "id": "20303|OLKALOU",
+      "code": "20303",
+      "office": "OLKALOU"
+    },
+    {
+      "id": "20304|KAHEHO",
+      "code": "20304",
+      "office": "KAHEHO"
+    },
+    {
+      "id": "20305|WANJOHI",
+      "code": "20305",
+      "office": "WANJOHI"
+    },
+    {
+      "id": "20306|NDARAGWA",
+      "code": "20306",
+      "office": "NDARAGWA"
+    },
+    {
+      "id": "20318|NORTH KINANGOP",
+      "code": "20318",
+      "office": "NORTH KINANGOP"
+    },
+    {
+      "id": "20319|SOUTH KINANGOP",
+      "code": "20319",
+      "office": "SOUTH KINANGOP"
+    },
+    {
+      "id": "20320|KINAMBA",
+      "code": "20320",
+      "office": "KINAMBA"
+    },
+    {
+      "id": "20321|RUMURUTI",
+      "code": "20321",
+      "office": "RUMURUTI"
+    },
+    {
+      "id": "20322|MARMANET",
+      "code": "20322",
+      "office": "MARMANET"
+    },
+    {
+      "id": "20328|KARANDI",
+      "code": "20328",
+      "office": "KARANDI"
+    },
+    {
+      "id": "20330|LAIKIPIA CAMPUS",
+      "code": "20330",
+      "office": "LAIKIPIA CAMPUS"
+    },
+    {
+      "id": "20400|BOMET",
+      "code": "20400",
+      "office": "BOMET"
+    },
+    {
+      "id": "20401|CHEBUNYO",
+      "code": "20401",
+      "office": "CHEBUNYO"
+    },
+    {
+      "id": "20402|LONGISA",
+      "code": "20402",
+      "office": "LONGISA"
+    },
+    {
+      "id": "20403|MOGOGOSIEK",
+      "code": "20403",
+      "office": "MOGOGOSIEK"
+    },
+    {
+      "id": "20404|NDANAI",
+      "code": "20404",
+      "office": "NDANAI"
+    },
+    {
+      "id": "20405|SIGOR",
+      "code": "20405",
+      "office": "SIGOR"
+    },
+    {
+      "id": "20406|SOTIK",
+      "code": "20406",
+      "office": "SOTIK"
+    },
+    {
+      "id": "20422|SLIBWET",
+      "code": "20422",
+      "office": "SLIBWET"
+    },
+    {
+      "id": "20423|SIONGIROI",
+      "code": "20423",
+      "office": "SIONGIROI"
+    },
+    {
+      "id": "20424|AMALO",
+      "code": "20424",
+      "office": "AMALO"
+    },
+    {
+      "id": "20500|NAROK",
+      "code": "20500",
+      "office": "NAROK"
+    },
+    {
+      "id": "20503|OLOLUNGA",
+      "code": "20503",
+      "office": "OLOLUNGA"
+    },
+    {
+      "id": "20504|NAIRAGE ENKARE",
+      "code": "20504",
+      "office": "NAIRAGE ENKARE"
+    },
+    {
+      "id": "20600|MARALAL",
+      "code": "20600",
+      "office": "MARALAL"
+    },
+    {
+      "id": "20601|BARAGOI",
+      "code": "20601",
+      "office": "BARAGOI"
+    },
+    {
+      "id": "20603|WAMBA",
+      "code": "20603",
+      "office": "WAMBA"
+    },
+    {
+      "id": "30100|ELDORET",
+      "code": "30100",
+      "office": "ELDORET"
+    },
+    {
+      "id": "30101|AINABKOI",
+      "code": "30101",
+      "office": "AINABKOI"
+    },
+    {
+      "id": "30102|BURNT FORESTFOREST",
+      "code": "30102",
+      "office": "BURNT FORESTFOREST"
+    },
+    {
+      "id": "30104|MOIBEN",
+      "code": "30104",
+      "office": "MOIBEN"
+    },
+    {
+      "id": "30105|SOY",
+      "code": "30105",
+      "office": "SOY"
+    },
+    {
+      "id": "30106|TURBO",
+      "code": "30106",
+      "office": "TURBO"
+    },
+    {
+      "id": "30107|MOI UNIVERSITY",
+      "code": "30107",
+      "office": "MOI UNIVERSITY"
+    },
+    {
+      "id": "30108|TIMBOROA",
+      "code": "30108",
+      "office": "TIMBOROA"
+    },
+    {
+      "id": "30114|KAPTAGAT",
+      "code": "30114",
+      "office": "KAPTAGAT"
+    },
+    {
+      "id": "30129|CHEPKORIO",
+      "code": "30129",
+      "office": "CHEPKORIO"
+    },
+    {
+      "id": "30135|WAUNIFOR",
+      "code": "30135",
+      "office": "WAUNIFOR"
+    },
+    {
+      "id": "30137|CHEPTIRET",
+      "code": "30137",
+      "office": "CHEPTIRET"
+    },
+    {
+      "id": "30200|KITALE",
+      "code": "30200",
+      "office": "KITALE"
+    },
+    {
+      "id": "30201|ENDEBESS",
+      "code": "30201",
+      "office": "ENDEBESS"
+    },
+    {
+      "id": "30202|M/BRIDGE",
+      "code": "30202",
+      "office": "M/BRIDGE"
+    },
+    {
+      "id": "30204|KAPCHEROP",
+      "code": "30204",
+      "office": "KAPCHEROP"
+    },
+    {
+      "id": "30205|MATUNDA",
+      "code": "30205",
+      "office": "MATUNDA"
+    },
+    {
+      "id": "30209|KIMININI",
+      "code": "30209",
+      "office": "KIMININI"
+    },
+    {
+      "id": "30214|ZIWA",
+      "code": "30214",
+      "office": "ZIWA"
+    },
+    {
+      "id": "30215|KESEGON",
+      "code": "30215",
+      "office": "KESEGON"
+    },
+    {
+      "id": "30300|KAPSABET",
+      "code": "30300",
+      "office": "KAPSABET"
+    },
+    {
+      "id": "30301|NANDI HILLS",
+      "code": "30301",
+      "office": "NANDI HILLS"
+    },
+    {
+      "id": "30302|LESSOS",
+      "code": "30302",
+      "office": "LESSOS"
+    },
+    {
+      "id": "30303|KABIYET",
+      "code": "30303",
+      "office": "KABIYET"
+    },
+    {
+      "id": "30304|KEPCHENO",
+      "code": "30304",
+      "office": "KEPCHENO"
+    },
+    {
+      "id": "30306|BARATON",
+      "code": "30306",
+      "office": "BARATON"
+    },
+    {
+      "id": "30400|KABARNET",
+      "code": "30400",
+      "office": "KABARNET"
+    },
+    {
+      "id": "30401|KABARTONJO",
+      "code": "30401",
+      "office": "KABARTONJO"
+    },
+    {
+      "id": "30405|TENGES",
+      "code": "30405",
+      "office": "TENGES"
+    },
+    {
+      "id": "30406|MARIGAT",
+      "code": "30406",
+      "office": "MARIGAT"
+    },
+    {
+      "id": "30500|LODWAR",
+      "code": "30500",
+      "office": "LODWAR"
+    },
+    {
+      "id": "30501|KAKUMA",
+      "code": "30501",
+      "office": "KAKUMA"
+    },
+    {
+      "id": "30600|KAPENGURIA",
+      "code": "30600",
+      "office": "KAPENGURIA"
+    },
+    {
+      "id": "30601|KACHELIBA",
+      "code": "30601",
+      "office": "KACHELIBA"
+    },
+    {
+      "id": "30602|ORTUM",
+      "code": "30602",
+      "office": "ORTUM"
+    },
+    {
+      "id": "30704|TAMBACH",
+      "code": "30704",
+      "office": "TAMBACH"
+    },
+    {
+      "id": "30705|KAPSOWAR",
+      "code": "30705",
+      "office": "KAPSOWAR"
+    },
+    {
+      "id": "30706|CHEBIEMIT",
+      "code": "30706",
+      "office": "CHEBIEMIT"
+    },
+    {
+      "id": "40100|KISUMU",
+      "code": "40100",
+      "office": "KISUMU"
+    },
+    {
+      "id": "40101|AHERO",
+      "code": "40101",
+      "office": "AHERO"
+    },
+    {
+      "id": "40102|KOMBEWA",
+      "code": "40102",
+      "office": "KOMBEWA"
+    },
+    {
+      "id": "40103|KONDELE",
+      "code": "40103",
+      "office": "KONDELE"
+    },
+    {
+      "id": "40104|KORU",
+      "code": "40104",
+      "office": "KORU"
+    },
+    {
+      "id": "40105|MASENO",
+      "code": "40105",
+      "office": "MASENO"
+    },
+    {
+      "id": "40106|CHEMELILI",
+      "code": "40106",
+      "office": "CHEMELILI"
+    },
+    {
+      "id": "40107|MUHORONI",
+      "code": "40107",
+      "office": "MUHORONI"
+    },
+    {
+      "id": "40109|SONDU",
+      "code": "40109",
+      "office": "SONDU"
+    },
+    {
+      "id": "40110|SONGHOR",
+      "code": "40110",
+      "office": "SONGHOR"
+    },
+    {
+      "id": "40111|PAP ONDITI",
+      "code": "40111",
+      "office": "PAP ONDITI"
+    },
+    {
+      "id": "40112|DAGO",
+      "code": "40112",
+      "office": "DAGO"
+    },
+    {
+      "id": "40117|DARAJA MBILI",
+      "code": "40117",
+      "office": "DARAJA MBILI"
+    },
+    {
+      "id": "40118|KATITO",
+      "code": "40118",
+      "office": "KATITO"
+    },
+    {
+      "id": "40122|AWASI",
+      "code": "40122",
+      "office": "AWASI"
+    },
+    {
+      "id": "40126|NYAN’GANDE",
+      "code": "40126",
+      "office": "NYAN’GANDE"
+    },
+    {
+      "id": "40127|NYAN’GORI",
+      "code": "40127",
+      "office": "NYAN’GORI"
+    },
+    {
+      "id": "40131|PAW AKUCHE",
+      "code": "40131",
+      "office": "PAW AKUCHE"
+    },
+    {
+      "id": "40132|RABUOR",
+      "code": "40132",
+      "office": "RABUOR"
+    },
+    {
+      "id": "40142|VICTORIA",
+      "code": "40142",
+      "office": "VICTORIA"
+    },
+    {
+      "id": "40144|HAMOSO",
+      "code": "40144",
+      "office": "HAMOSO"
+    },
+    {
+      "id": "40200|KISII",
+      "code": "40200",
+      "office": "KISII"
+    },
+    {
+      "id": "40201|GESUSU",
+      "code": "40201",
+      "office": "GESUSU"
+    },
+    {
+      "id": "40202|KEROKA",
+      "code": "40202",
+      "office": "KEROKA"
+    },
+    {
+      "id": "40203|NYAMACHE",
+      "code": "40203",
+      "office": "NYAMACHE"
+    },
+    {
+      "id": "40204|OGEMBO",
+      "code": "40204",
+      "office": "OGEMBO"
+    },
+    {
+      "id": "40211|KENYENYA",
+      "code": "40211",
+      "office": "KENYENYA"
+    },
+    {
+      "id": "40222|OYUGIS",
+      "code": "40222",
+      "office": "OYUGIS"
+    },
+    {
+      "id": "40223|KADONGO",
+      "code": "40223",
+      "office": "KADONGO"
+    },
+    {
+      "id": "40229|TABAKA",
+      "code": "40229",
+      "office": "TABAKA"
+    },
+    {
+      "id": "40300|HOMABAY",
+      "code": "40300",
+      "office": "HOMABAY"
+    },
+    {
+      "id": "40301|KENDUBAY",
+      "code": "40301",
+      "office": "KENDUBAY"
+    },
+    {
+      "id": "40302|NDHIWA",
+      "code": "40302",
+      "office": "NDHIWA"
+    },
+    {
+      "id": "40303|RANGWE",
+      "code": "40303",
+      "office": "RANGWE"
+    },
+    {
+      "id": "40304|KANDIEGE",
+      "code": "40304",
+      "office": "KANDIEGE"
+    },
+    {
+      "id": "40305|MBITA",
+      "code": "40305",
+      "office": "MBITA"
+    },
+    {
+      "id": "40307|MAGUNGA",
+      "code": "40307",
+      "office": "MAGUNGA"
+    },
+    {
+      "id": "40308|SINDO",
+      "code": "40308",
+      "office": "SINDO"
+    },
+    {
+      "id": "40309|ASUMBI",
+      "code": "40309",
+      "office": "ASUMBI"
+    },
+    {
+      "id": "40310|MAWEGO",
+      "code": "40310",
+      "office": "MAWEGO"
+    },
+    {
+      "id": "40323|OGONGO",
+      "code": "40323",
+      "office": "OGONGO"
+    },
+    {
+      "id": "40326|RODI KOPANY",
+      "code": "40326",
+      "office": "RODI KOPANY"
+    },
+    {
+      "id": "40333|NYANDIWA",
+      "code": "40333",
+      "office": "NYANDIWA"
+    },
+    {
+      "id": "40335|ASEGO",
+      "code": "40335",
+      "office": "ASEGO"
+    },
+    {
+      "id": "40400|SUNA",
+      "code": "40400",
+      "office": "SUNA"
+    },
+    {
+      "id": "40401|KARUNGU",
+      "code": "40401",
+      "office": "KARUNGU"
+    },
+    {
+      "id": "40403|RAPOGI",
+      "code": "40403",
+      "office": "RAPOGI"
+    },
+    {
+      "id": "40404|RONGO",
+      "code": "40404",
+      "office": "RONGO"
+    },
+    {
+      "id": "40405|SARE",
+      "code": "40405",
+      "office": "SARE"
+    },
+    {
+      "id": "40413|KENHANCHA",
+      "code": "40413",
+      "office": "KENHANCHA"
+    },
+    {
+      "id": "40414|ISIBANIA",
+      "code": "40414",
+      "office": "ISIBANIA"
+    },
+    {
+      "id": "40419|MIGORI HUDUMA",
+      "code": "40419",
+      "office": "MIGORI HUDUMA"
+    },
+    {
+      "id": "40500|NYAMIRA",
+      "code": "40500",
+      "office": "NYAMIRA"
+    },
+    {
+      "id": "40501|IKONGE",
+      "code": "40501",
+      "office": "IKONGE"
+    },
+    {
+      "id": "40502|NYANSIONGO",
+      "code": "40502",
+      "office": "NYANSIONGO"
+    },
+    {
+      "id": "40503|GESIMA",
+      "code": "40503",
+      "office": "GESIMA"
+    },
+    {
+      "id": "40506|KEBIRIGO",
+      "code": "40506",
+      "office": "KEBIRIGO"
+    },
+    {
+      "id": "40600|SIAYA",
+      "code": "40600",
+      "office": "SIAYA"
+    },
+    {
+      "id": "40601|BONDO",
+      "code": "40601",
+      "office": "BONDO"
+    },
+    {
+      "id": "40602|NDORI",
+      "code": "40602",
+      "office": "NDORI"
+    },
+    {
+      "id": "40603|NGIYA",
+      "code": "40603",
+      "office": "NGIYA"
+    },
+    {
+      "id": "40604|RAGENGNI",
+      "code": "40604",
+      "office": "RAGENGNI"
+    },
+    {
+      "id": "40605|SIDINDI",
+      "code": "40605",
+      "office": "SIDINDI"
+    },
+    {
+      "id": "40606|UGUNJA",
+      "code": "40606",
+      "office": "UGUNJA"
+    },
+    {
+      "id": "40607|UKWALA",
+      "code": "40607",
+      "office": "UKWALA"
+    },
+    {
+      "id": "40608|URANGA",
+      "code": "40608",
+      "office": "URANGA"
+    },
+    {
+      "id": "40609|USENGE",
+      "code": "40609",
+      "office": "USENGE"
+    },
+    {
+      "id": "40610|YALA",
+      "code": "40610",
+      "office": "YALA"
+    },
+    {
+      "id": "40611|NYILIMA",
+      "code": "40611",
+      "office": "NYILIMA"
+    },
+    {
+      "id": "40612|SAWAGONGO",
+      "code": "40612",
+      "office": "SAWAGONGO"
+    },
+    {
+      "id": "40613|MADIANY",
+      "code": "40613",
+      "office": "MADIANY"
+    },
+    {
+      "id": "40614|SEGA",
+      "code": "40614",
+      "office": "SEGA"
+    },
+    {
+      "id": "40615|NANGO",
+      "code": "40615",
+      "office": "NANGO"
+    },
+    {
+      "id": "40623|LUHANO",
+      "code": "40623",
+      "office": "LUHANO"
+    },
+    {
+      "id": "40635|SIGOMRE",
+      "code": "40635",
+      "office": "SIGOMRE"
+    },
+    {
+      "id": "40639|AKALA",
+      "code": "40639",
+      "office": "AKALA"
+    },
+    {
+      "id": "40640|HAWINGA",
+      "code": "40640",
+      "office": "HAWINGA"
+    },
+    {
+      "id": "40700|KILGORIS",
+      "code": "40700",
+      "office": "KILGORIS"
+    },
+    {
+      "id": "40701|LOLGORIAN",
+      "code": "40701",
+      "office": "LOLGORIAN"
+    },
+    {
+      "id": "50100|KAKAMEGA",
+      "code": "50100",
+      "office": "KAKAMEGA"
+    },
+    {
+      "id": "50101|BUTERE",
+      "code": "50101",
+      "office": "BUTERE"
+    },
+    {
+      "id": "50102|MUMIAS",
+      "code": "50102",
+      "office": "MUMIAS"
+    },
+    {
+      "id": "50103|MALAVA",
+      "code": "50103",
+      "office": "MALAVA"
+    },
+    {
+      "id": "50104|KHAYEGA",
+      "code": "50104",
+      "office": "KHAYEGA"
+    },
+    {
+      "id": "50105|BUKURA",
+      "code": "50105",
+      "office": "BUKURA"
+    },
+    {
+      "id": "50106|SHIANDA",
+      "code": "50106",
+      "office": "SHIANDA"
+    },
+    {
+      "id": "50107|SHINYALU",
+      "code": "50107",
+      "office": "SHINYALU"
+    },
+    {
+      "id": "50109|BULIMBO",
+      "code": "50109",
+      "office": "BULIMBO"
+    },
+    {
+      "id": "50135|KHWISERO",
+      "code": "50135",
+      "office": "KHWISERO"
+    },
+    {
+      "id": "50136|MATETE",
+      "code": "50136",
+      "office": "MATETE"
+    },
+    {
+      "id": "50138|MILIMANI",
+      "code": "50138",
+      "office": "MILIMANI"
+    },
+    {
+      "id": "50200|BUNGOMA",
+      "code": "50200",
+      "office": "BUNGOMA"
+    },
+    {
+      "id": "50201|CHEPTAIS",
+      "code": "50201",
+      "office": "CHEPTAIS"
+    },
+    {
+      "id": "50202|CHWELE",
+      "code": "50202",
+      "office": "CHWELE"
+    },
+    {
+      "id": "50203|KAPSOKWONY",
+      "code": "50203",
+      "office": "KAPSOKWONY"
+    },
+    {
+      "id": "50204|KIMILILI",
+      "code": "50204",
+      "office": "KIMILILI"
+    },
+    {
+      "id": "50205|WEBUYE",
+      "code": "50205",
+      "office": "WEBUYE"
+    },
+    {
+      "id": "50206|BOKOLI",
+      "code": "50206",
+      "office": "BOKOLI"
+    },
+    {
+      "id": "50207|MISIKHU",
+      "code": "50207",
+      "office": "MISIKHU"
+    },
+    {
+      "id": "50208|SIRISIA",
+      "code": "50208",
+      "office": "SIRISIA"
+    },
+    {
+      "id": "50209|MALAKISI",
+      "code": "50209",
+      "office": "MALAKISI"
+    },
+    {
+      "id": "50210|BUYOFU",
+      "code": "50210",
+      "office": "BUYOFU"
+    },
+    {
+      "id": "50211|NAITIRI",
+      "code": "50211",
+      "office": "NAITIRI"
+    },
+    {
+      "id": "50212|NDALU",
+      "code": "50212",
+      "office": "NDALU"
+    },
+    {
+      "id": "50216|KAMUKUYWA",
+      "code": "50216",
+      "office": "KAMUKUYWA"
+    },
+    {
+      "id": "50225|MUKHE",
+      "code": "50225",
+      "office": "MUKHE"
+    },
+    {
+      "id": "50230|LUKUSI",
+      "code": "50230",
+      "office": "LUKUSI"
+    },
+    {
+      "id": "50241|KIPKAREN RIVER",
+      "code": "50241",
+      "office": "KIPKAREN RIVER"
+    },
+    {
+      "id": "50244|AMAGORO",
+      "code": "50244",
+      "office": "AMAGORO"
+    },
+    {
+      "id": "50300|MARAGOLI",
+      "code": "50300",
+      "office": "MARAGOLI"
+    },
+    {
+      "id": "50305|SIRWA",
+      "code": "50305",
+      "office": "SIRWA"
+    },
+    {
+      "id": "50307|LUANDA",
+      "code": "50307",
+      "office": "LUANDA"
+    },
+    {
+      "id": "50308|SEREM",
+      "code": "50308",
+      "office": "SEREM"
+    },
+    {
+      "id": "50309|TIRIKI",
+      "code": "50309",
+      "office": "TIRIKI"
+    },
+    {
+      "id": "50310|VIHIGA",
+      "code": "50310",
+      "office": "VIHIGA"
+    },
+    {
+      "id": "50311|WODANGA",
+      "code": "50311",
+      "office": "WODANGA"
+    },
+    {
+      "id": "50312|HAMISI",
+      "code": "50312",
+      "office": "HAMISI"
+    },
+    {
+      "id": "50313|KIRITU",
+      "code": "50313",
+      "office": "KIRITU"
+    },
+    {
+      "id": "50314|EMUHAYA",
+      "code": "50314",
+      "office": "EMUHAYA"
+    },
+    {
+      "id": "50315|KILINGILI",
+      "code": "50315",
+      "office": "KILINGILI"
+    },
+    {
+      "id": "50316|BANJA",
+      "code": "50316",
+      "office": "BANJA"
+    },
+    {
+      "id": "50317|CHAVAKALI",
+      "code": "50317",
+      "office": "CHAVAKALI"
+    },
+    {
+      "id": "50318|GAMBOGI",
+      "code": "50318",
+      "office": "GAMBOGI"
+    },
+    {
+      "id": "50400|BUSIA",
+      "code": "50400",
+      "office": "BUSIA"
+    },
+    {
+      "id": "50403|AMUKURA",
+      "code": "50403",
+      "office": "AMUKURA"
+    },
+    {
+      "id": "50404|BUMALA",
+      "code": "50404",
+      "office": "BUMALA"
+    },
+    {
+      "id": "50405|BUTULA",
+      "code": "50405",
+      "office": "BUTULA"
+    },
+    {
+      "id": "50406|FUNYULA",
+      "code": "50406",
+      "office": "FUNYULA"
+    },
+    {
+      "id": "50408|KAMURIAI",
+      "code": "50408",
+      "office": "KAMURIAI"
+    },
+    {
+      "id": "50409|NAMBALE",
+      "code": "50409",
+      "office": "NAMBALE"
+    },
+    {
+      "id": "50410|PORTVICTORIA",
+      "code": "50410",
+      "office": "PORTVICTORIA"
+    },
+    {
+      "id": "50423|MUBWAYO",
+      "code": "50423",
+      "office": "MUBWAYO"
+    },
+    {
+      "id": "50425|BRIGDIER",
+      "code": "50425",
+      "office": "BRIGDIER"
+    },
+    {
+      "id": "60100|EMBU",
+      "code": "60100",
+      "office": "EMBU"
+    },
+    {
+      "id": "60102|ISHIARA",
+      "code": "60102",
+      "office": "ISHIARA"
+    },
+    {
+      "id": "60103|RUNYENJES",
+      "code": "60103",
+      "office": "RUNYENJES"
+    },
+    {
+      "id": "60104|SIAKAGO",
+      "code": "60104",
+      "office": "SIAKAGO"
+    },
+    {
+      "id": "60113|KIRITIRI",
+      "code": "60113",
+      "office": "KIRITIRI"
+    },
+    {
+      "id": "60114|KITHIMU",
+      "code": "60114",
+      "office": "KITHIMU"
+    },
+    {
+      "id": "60200|MERU",
+      "code": "60200",
+      "office": "MERU"
+    },
+    {
+      "id": "60202|NKUBU",
+      "code": "60202",
+      "office": "NKUBU"
+    },
+    {
+      "id": "60204|MITUNGUU",
+      "code": "60204",
+      "office": "MITUNGUU"
+    },
+    {
+      "id": "60205|GITHONGO",
+      "code": "60205",
+      "office": "GITHONGO"
+    },
+    {
+      "id": "60206|KANYAKINE",
+      "code": "60206",
+      "office": "KANYAKINE"
+    },
+    {
+      "id": "60215|MARIMANTI",
+      "code": "60215",
+      "office": "MARIMANTI"
+    },
+    {
+      "id": "60300|ISIOLO",
+      "code": "60300",
+      "office": "ISIOLO"
+    },
+    {
+      "id": "60400|CHUKA",
+      "code": "60400",
+      "office": "CHUKA"
+    },
+    {
+      "id": "60401|CHOGORIA",
+      "code": "60401",
+      "office": "CHOGORIA"
+    },
+    {
+      "id": "60402|IGOJI",
+      "code": "60402",
+      "office": "IGOJI"
+    },
+    {
+      "id": "60405|IKUU",
+      "code": "60405",
+      "office": "IKUU"
+    },
+    {
+      "id": "60406|KATHWANA",
+      "code": "60406",
+      "office": "KATHWANA"
+    },
+    {
+      "id": "60500|MARSABIT",
+      "code": "60500",
+      "office": "MARSABIT"
+    },
+    {
+      "id": "60502|LAISAMIS",
+      "code": "60502",
+      "office": "LAISAMIS"
+    },
+    {
+      "id": "60600|MAUA",
+      "code": "60600",
+      "office": "MAUA"
+    },
+    {
+      "id": "60601|LAARE",
+      "code": "60601",
+      "office": "LAARE"
+    },
+    {
+      "id": "60602|KIANJAI",
+      "code": "60602",
+      "office": "KIANJAI"
+    },
+    {
+      "id": "60605|MUTHARA",
+      "code": "60605",
+      "office": "MUTHARA"
+    },
+    {
+      "id": "60607|MIKINDURI",
+      "code": "60607",
+      "office": "MIKINDURI"
+    },
+    {
+      "id": "60700|MOYALE",
+      "code": "60700",
+      "office": "MOYALE"
+    },
+    {
+      "id": "70100|GARISSA POST OFFICE",
+      "code": "70100",
+      "office": "GARISSA POST OFFICE"
+    },
+    {
+      "id": "70101|HOLA POST OFFICE",
+      "code": "70101",
+      "office": "HOLA POST OFFICE"
+    },
+    {
+      "id": "70102|MODOGASHE POST OFFICE",
+      "code": "70102",
+      "office": "MODOGASHE POST OFFICE"
+    },
+    {
+      "id": "70103|DADAAB POST OFFICE",
+      "code": "70103",
+      "office": "DADAAB POST OFFICE"
+    },
+    {
+      "id": "70104|BURA TANA POST OFFICE",
+      "code": "70104",
+      "office": "BURA TANA POST OFFICE"
+    },
+    {
+      "id": "70105|MASALAN POST OFFICE",
+      "code": "70105",
+      "office": "MASALAN POST OFFICE"
+    },
+    {
+      "id": "70200|WAJIR POST OFFUCE",
+      "code": "70200",
+      "office": "WAJIR POST OFFUCE"
+    },
+    {
+      "id": "70201|HABASWEIN",
+      "code": "70201",
+      "office": "HABASWEIN"
+    },
+    {
+      "id": "70300|MANDERA POST OFFICE",
+      "code": "70300",
+      "office": "MANDERA POST OFFICE"
+    },
+    {
+      "id": "70301|ELWAK POST OFFICE",
+      "code": "70301",
+      "office": "ELWAK POST OFFICE"
+    },
+    {
+      "id": "80100|MOMBASA",
+      "code": "80100",
+      "office": "MOMBASA"
+    },
+    {
+      "id": "80101|BAMBURI",
+      "code": "80101",
+      "office": "BAMBURI"
+    },
+    {
+      "id": "80102|CHANGAMWE",
+      "code": "80102",
+      "office": "CHANGAMWE"
+    },
+    {
+      "id": "80104|DOCKS",
+      "code": "80104",
+      "office": "DOCKS"
+    },
+    {
+      "id": "80105|KALOLENI",
+      "code": "80105",
+      "office": "KALOLENI"
+    },
+    {
+      "id": "80106|MKOMANI",
+      "code": "80106",
+      "office": "MKOMANI"
+    },
+    {
+      "id": "80107|KILINDINI",
+      "code": "80107",
+      "office": "KILINDINI"
+    },
+    {
+      "id": "80108|KILIFI",
+      "code": "80108",
+      "office": "KILIFI"
+    },
+    {
+      "id": "80109|MTWAPA",
+      "code": "80109",
+      "office": "MTWAPA"
+    },
+    {
+      "id": "80110|LIKONI",
+      "code": "80110",
+      "office": "LIKONI"
+    },
+    {
+      "id": "80112|MAKUPA",
+      "code": "80112",
+      "office": "MAKUPA"
+    },
+    {
+      "id": "80113|MARIAKANI",
+      "code": "80113",
+      "office": "MARIAKANI"
+    },
+    {
+      "id": "80114|MAZERAS",
+      "code": "80114",
+      "office": "MAZERAS"
+    },
+    {
+      "id": "80115|MOI AIRPORT",
+      "code": "80115",
+      "office": "MOI AIRPORT"
+    },
+    {
+      "id": "80117|MTOPANGA",
+      "code": "80117",
+      "office": "MTOPANGA"
+    },
+    {
+      "id": "80118|NYALI",
+      "code": "80118",
+      "office": "NYALI"
+    },
+    {
+      "id": "80119|VIPINGO",
+      "code": "80119",
+      "office": "VIPINGO"
+    },
+    {
+      "id": "80200|MALINDI GPO",
+      "code": "80200",
+      "office": "MALINDI GPO"
+    },
+    {
+      "id": "80201|GARSEN PO",
+      "code": "80201",
+      "office": "GARSEN PO"
+    },
+    {
+      "id": "80202|WATAMU PO",
+      "code": "80202",
+      "office": "WATAMU PO"
+    },
+    {
+      "id": "80206|GONGONI",
+      "code": "80206",
+      "office": "GONGONI"
+    },
+    {
+      "id": "80207|MADINA PO",
+      "code": "80207",
+      "office": "MADINA PO"
+    },
+    {
+      "id": "80212|GONGONI LPO",
+      "code": "80212",
+      "office": "GONGONI LPO"
+    },
+    {
+      "id": "80213|MATSANGONI LPO",
+      "code": "80213",
+      "office": "MATSANGONI LPO"
+    },
+    {
+      "id": "80300|VOI",
+      "code": "80300",
+      "office": "VOI"
+    },
+    {
+      "id": "80302|TAVETA",
+      "code": "80302",
+      "office": "TAVETA"
+    },
+    {
+      "id": "80304|WUNDANYI",
+      "code": "80304",
+      "office": "WUNDANYI"
+    },
+    {
+      "id": "80305|MWATATE",
+      "code": "80305",
+      "office": "MWATATE"
+    },
+    {
+      "id": "80306|MGANGE",
+      "code": "80306",
+      "office": "MGANGE"
+    },
+    {
+      "id": "80317|MAUNGU",
+      "code": "80317",
+      "office": "MAUNGU"
+    },
+    {
+      "id": "80318|IKANGA LPO",
+      "code": "80318",
+      "office": "IKANGA LPO"
+    },
+    {
+      "id": "80319|NGAMBWA LPO",
+      "code": "80319",
+      "office": "NGAMBWA LPO"
+    },
+    {
+      "id": "80320|MAUNGU LPO",
+      "code": "80320",
+      "office": "MAUNGU LPO"
+    },
+    {
+      "id": "80400|UKUNDA",
+      "code": "80400",
+      "office": "UKUNDA"
+    },
+    {
+      "id": "80401|DIANI",
+      "code": "80401",
+      "office": "DIANI"
+    },
+    {
+      "id": "80402|LUNGALUNGA",
+      "code": "80402",
+      "office": "LUNGALUNGA"
+    },
+    {
+      "id": "80403|KWALE",
+      "code": "80403",
+      "office": "KWALE"
+    },
+    {
+      "id": "80404|MSAMBWENI",
+      "code": "80404",
+      "office": "MSAMBWENI"
+    },
+    {
+      "id": "80500|LAMU",
+      "code": "80500",
+      "office": "LAMU"
+    },
+    {
+      "id": "80501|FAZA PO",
+      "code": "80501",
+      "office": "FAZA PO"
+    },
+    {
+      "id": "80502|MOKOWE",
+      "code": "80502",
+      "office": "MOKOWE"
+    },
+    {
+      "id": "80503|MPEKETONI",
+      "code": "80503",
+      "office": "MPEKETONI"
+    },
+    {
+      "id": "80504|WITU",
+      "code": "80504",
+      "office": "WITU"
+    },
+    {
+      "id": "90100|MACHAKOS",
+      "code": "90100",
+      "office": "MACHAKOS"
+    },
+    {
+      "id": "90101|MASII",
+      "code": "90101",
+      "office": "MASII"
+    },
+    {
+      "id": "90102|MWALA",
+      "code": "90102",
+      "office": "MWALA"
+    },
+    {
+      "id": "90103|WAMUNYU",
+      "code": "90103",
+      "office": "WAMUNYU"
+    },
+    {
+      "id": "90104|MITABONI",
+      "code": "90104",
+      "office": "MITABONI"
+    },
+    {
+      "id": "90105|KATHIANI",
+      "code": "90105",
+      "office": "KATHIANI"
+    },
+    {
+      "id": "90108|KOLA",
+      "code": "90108",
+      "office": "KOLA"
+    },
+    {
+      "id": "90115|KANGUNDO",
+      "code": "90115",
+      "office": "KANGUNDO"
+    },
+    {
+      "id": "90117|MUTITUNI",
+      "code": "90117",
+      "office": "MUTITUNI"
+    },
+    {
+      "id": "90119|MATUU",
+      "code": "90119",
+      "office": "MATUU"
+    },
+    {
+      "id": "90121|EMALI",
+      "code": "90121",
+      "office": "EMALI"
+    },
+    {
+      "id": "90124|KITHIMANI",
+      "code": "90124",
+      "office": "KITHIMANI"
+    },
+    {
+      "id": "90124|MBITINI",
+      "code": "90124",
+      "office": "MBITINI"
+    },
+    {
+      "id": "90125|KIKIMA",
+      "code": "90125",
+      "office": "KIKIMA"
+    },
+    {
+      "id": "90128|MTITO ANDEI",
+      "code": "90128",
+      "office": "MTITO ANDEI"
+    },
+    {
+      "id": "90129|NGWATA",
+      "code": "90129",
+      "office": "NGWATA"
+    },
+    {
+      "id": "90130|NUNGUNI",
+      "code": "90130",
+      "office": "NUNGUNI"
+    },
+    {
+      "id": "90131|TALA",
+      "code": "90131",
+      "office": "TALA"
+    },
+    {
+      "id": "90132|SULTAN",
+      "code": "90132",
+      "office": "SULTAN"
+    },
+    {
+      "id": "90133|TAWA",
+      "code": "90133",
+      "office": "TAWA"
+    },
+    {
+      "id": "90134|YOANI",
+      "code": "90134",
+      "office": "YOANI"
+    },
+    {
+      "id": "90137|KIBWEZI",
+      "code": "90137",
+      "office": "KIBWEZI"
+    },
+    {
+      "id": "90138|MAKINDU",
+      "code": "90138",
+      "office": "MAKINDU"
+    },
+    {
+      "id": "90140|MATILIKU",
+      "code": "90140",
+      "office": "MATILIKU"
+    },
+    {
+      "id": "90141|MASINGA",
+      "code": "90141",
+      "office": "MASINGA"
+    },
+    {
+      "id": "90144|KITHYOKO",
+      "code": "90144",
+      "office": "KITHYOKO"
+    },
+    {
+      "id": "90151|KONZA",
+      "code": "90151",
+      "office": "KONZA"
+    },
+    {
+      "id": "90152|MBUMBUNI LPO",
+      "code": "90152",
+      "office": "MBUMBUNI LPO"
+    },
+    {
+      "id": "90200|KITUI",
+      "code": "90200",
+      "office": "KITUI"
+    },
+    {
+      "id": "90201|MUTOMO",
+      "code": "90201",
+      "office": "MUTOMO"
+    },
+    {
+      "id": "90203|TULIA",
+      "code": "90203",
+      "office": "TULIA"
+    },
+    {
+      "id": "90205|KABATI SOUTHEN KITUI KITUI KITUI W 388 90207 IKUTHA",
+      "code": "90205",
+      "office": "KABATI SOUTHEN KITUI KITUI KITUI W 388 90207 IKUTHA"
+    },
+    {
+      "id": "90207|IKUTHA",
+      "code": "90207",
+      "office": "IKUTHA"
+    },
+    {
+      "id": "90300|MAKUENI",
+      "code": "90300",
+      "office": "MAKUENI"
+    },
+    {
+      "id": "90301|OKIA",
+      "code": "90301",
+      "office": "OKIA"
+    },
+    {
+      "id": "90302|KATHONZWENI",
+      "code": "90302",
+      "office": "KATHONZWENI"
+    },
+    {
+      "id": "90303|KITISE",
+      "code": "90303",
+      "office": "KITISE"
+    },
+    {
+      "id": "90400|MWINGI",
+      "code": "90400",
+      "office": "MWINGI"
+    },
+    {
+      "id": "90401|KYUSO",
+      "code": "90401",
+      "office": "KYUSO"
+    },
+    {
+      "id": "90402|MIGWANI",
+      "code": "90402",
+      "office": "MIGWANI"
+    }
+  ]
+}
