@@ -5,6 +5,7 @@
   let open = $state(false);
 
   const primaryLinks = [
+    { label: "Marketplace", href: "/marketplace" },
     { label: "About us", href: "/about" },
     { label: "Buyer guide", href: "/buyer-guide" },
     { label: "For producers", href: "/producer-guide" },

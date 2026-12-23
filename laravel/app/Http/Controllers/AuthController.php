@@ -15,9 +15,12 @@ use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
-    public function create(): Response
+    public function create(string $role = 'customer'): Response
     {
+        abort_unless(in_array($role, ['customer', 'producer', 'admin'], true), 404);
+
         return Inertia::render('Auth/Login', [
+            'loginRole' => $role,
             'termsVersion' => config('terms.version'),
             'socialProviders' => $this->socialProviders(),
         ]);
@@ -50,7 +53,9 @@ class AuthController extends Controller
                 'terms_version' => $data['terms_version'],
             ]);
         } else {
-            $request->session()->put('social_login_intent', ['mode' => 'login']);
+            $role = $request->query('role', 'customer');
+            abort_unless(in_array($role, ['customer', 'producer', 'admin'], true), 422);
+            $request->session()->put('social_login_intent', ['mode' => 'login', 'role' => $role]);
         }
 
         $driver = Socialite::driver($provider);
@@ -109,7 +114,21 @@ class AuthController extends Controller
         }
 
         if (! $user) {
-            return to_route('register')->withErrors(['email' => 'No account is linked to that social sign-in. Create an account first.']);
+            $loginPath = $this->loginPathForRole($intent['role'] ?? null);
+
+            return ($intent['mode'] ?? 'login') === 'register'
+                ? to_route('register')->withErrors(['email' => 'No account is linked to that social sign-in. Create an account first.'])
+                : redirect($loginPath)->withErrors(['email' => 'No account is linked to that social sign-in. Create an account first.']);
+        }
+
+        $loginRole = $intent['role'] ?? null;
+        $roleMatches = $loginRole === 'admin'
+            ? in_array($user->role, ['admin', 'administrator'], true)
+            : $loginRole === null || $user->role === $loginRole;
+
+        if (($intent['mode'] ?? 'login') === 'login' && ! $roleMatches) {
+            return redirect($this->loginPathForRole($loginRole))
+                ->withErrors(['email' => 'This account does not match this sign-in page. Choose the matching workspace.']);
         }
 
         $isPendingProducer = $user->role === 'producer' && $user->status === 'pending';
@@ -120,7 +139,16 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return to_route('dashboard');
+        return redirect()->intended(route('dashboard'));
+    }
+
+    private function loginPathForRole(?string $role): string
+    {
+        return match ($role) {
+            'producer' => '/login/producer',
+            'admin' => '/login/admin',
+            default => '/login/customer',
+        };
     }
 
     /** @return array<string, bool> */
@@ -202,7 +230,7 @@ class AuthController extends Controller
             'terms_accepted_version' => $credentials['terms_version'],
         ])->save();
 
-        return to_route('dashboard');
+        return redirect()->intended(route('dashboard'));
     }
 
     public function createAccount(Request $request): RedirectResponse

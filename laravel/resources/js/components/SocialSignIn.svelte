@@ -16,7 +16,9 @@
     }
     termsMessage = false;
     const query = new URLSearchParams({ intent });
-    if (intent === "register") {
+    if (intent === "login") {
+      query.set("role", role);
+    } else {
       query.set("role", role);
       query.set("accepted_terms", "1");
       query.set("terms_version", termsVersion);

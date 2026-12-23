@@ -3,11 +3,12 @@
   import PortalLayout from "../../components/PortalLayout.svelte";
   import SocialSignIn from "../../components/SocialSignIn.svelte";
 
-  let { flash = {}, termsVersion = "", socialProviders = {} } = $props();
-  let selectedRole = $state(null);
+  let { flash = {}, loginRole = "customer", termsVersion = "", socialProviders = {} } = $props();
+  let selectedRole = $derived(loginRole);
   let form = useForm({ email: "", password: "", remember: true, role: "", accepted_terms: false, terms_version: "" });
 
   $effect(() => {
+    form.role = loginRole;
     form.terms_version = termsVersion;
   });
 
@@ -32,14 +33,13 @@
     },
   };
 
-  function chooseRole(role) {
-    selectedRole = role;
-    form.role = role;
-  }
-
   function submit(event) {
     event.preventDefault();
     form.post("/login");
+  }
+
+  function chooseRole(role) {
+    window.location.assign(`/login/${role}`);
   }
 </script>
 
@@ -69,8 +69,8 @@
         </div>
         <div class="relative max-w-sm py-10">
           <p class="text-xs font-bold uppercase tracking-[.2em] text-[#b8e16b]">Good food starts here</p>
-          <h2 class="mt-4 text-4xl font-extrabold leading-tight tracking-[-.04em]">Closer to the people who grow it.</h2>
-          <p class="mt-4 text-sm leading-6 text-emerald-50/75">Sign in to find fresh produce, follow your orders, or manage your farm business.</p>
+          <h2 class="mt-4 text-4xl font-extrabold leading-tight tracking-[-.04em]">{selectedRole === "producer" ? "Grow your farm business." : selectedRole === "admin" ? "Keep the marketplace thriving." : "Closer to the people who grow it."}</h2>
+          <p class="mt-4 text-sm leading-6 text-emerald-50/75">{roleInfo[selectedRole].description}</p>
           <div class="mt-8 space-y-3 text-sm font-semibold text-emerald-50/90">
             <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Trusted local farms</p>
             <p class="flex items-center gap-3"><span class="grid size-7 place-items-center rounded-full bg-white/10 text-[#b8e16b]">✓</span>Clear order and delivery updates</p>
@@ -110,7 +110,6 @@
             Welcome back
           </p>
 
-          <button type="button" onclick={() => { selectedRole = null; form.role = ""; }} class="text-sm font-bold text-[#176b3b] hover:underline">← Change workspace</button>
           <h1 class="text-[1.75rem] font-bold tracking-tight text-[#14261b] sm:text-[1.875rem]">
             {roleInfo[selectedRole].title}
           </h1>
@@ -267,7 +266,7 @@
           </button>
         </form>
 
-        <SocialSignIn providers={socialProviders} termsVersion={termsVersion} />
+        <SocialSignIn providers={socialProviders} role={selectedRole} termsVersion={termsVersion} />
 
         <!-- Footer -->
         <p class="mt-8 border-t border-[#e8eee3] pt-6 text-center text-sm text-slate-600">
@@ -278,6 +277,11 @@
           >
             Create one
           </Link>
+          {#if selectedRole === "producer"}
+            <span class="mx-2 text-slate-300">·</span><Link href="/login/customer" class="font-semibold text-[#176b3b] hover:underline">Customer sign in</Link>
+          {:else}
+            <span class="mx-2 text-slate-300">·</span><Link href="/login/producer" class="font-semibold text-[#176b3b] hover:underline">Producer sign in</Link>
+          {/if}
         </p>
         {/if}
       </div>

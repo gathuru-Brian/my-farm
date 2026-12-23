@@ -16,7 +16,7 @@
 <div class="marketing-page min-h-screen bg-[#fbfcf8]">
   <SiteHeader user={auth?.user} />
   <main class="mx-auto max-w-6xl px-5 py-10 lg:px-8 lg:py-16">
-    <Link href="/" class="text-sm font-bold text-[#28623a] hover:underline">← Back to marketplace</Link>
+    <Link href="/marketplace" class="text-sm font-bold text-[#28623a] hover:underline">← Back to marketplace</Link>
     <article class="mt-5 grid overflow-hidden rounded-3xl border border-[#e1e9de] bg-white shadow-sm lg:grid-cols-2">
       <div class="min-h-72 bg-[#edf5e7] lg:min-h-[480px]">
         <ProductImage src={product.image} name={product.name} category={product.category} className="h-full min-h-72 w-full lg:min-h-[480px]" />

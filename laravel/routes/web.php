@@ -7,6 +7,7 @@ use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\CustomerDashboardController;
 use App\Http\Controllers\DashboardExportController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\PublicMarketplaceController;
 use App\Http\Controllers\ProducerDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\RecordLandingPageVisit;
@@ -94,6 +95,9 @@ Route::get('/marketplace-standards', fn () => Inertia::render('MarketplaceStanda
     ->name('marketplace-standards');
 Route::get('/policies', fn () => Inertia::render('Policies'))
     ->name('policies');
+Route::get('/marketplace', [PublicMarketplaceController::class, 'index'])
+    ->middleware('auth')
+    ->name('marketplace.index');
 Route::get('/products/{product}', function (Product $product) {
     abort_unless(
         $product->status === 'available'
@@ -157,8 +161,11 @@ Route::get('/farms/{farm}', function (Farm $farm) {
 })->name('farms.show');
 
 Route::middleware('guest')->group(function () {
-    Route::get('/login', [AuthController::class, 'create'])
+    Route::redirect('/login', '/login/customer')
         ->name('login');
+    Route::get('/login/{role}', [AuthController::class, 'create'])
+        ->whereIn('role', ['customer', 'producer', 'admin'])
+        ->name('login.role');
     Route::get('/auth/{provider}/redirect', [AuthController::class, 'socialRedirect'])
         ->whereIn('provider', ['google', 'facebook', 'github'])
         ->name('social.redirect');
